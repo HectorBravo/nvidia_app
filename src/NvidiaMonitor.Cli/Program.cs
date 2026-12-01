@@ -5,6 +5,8 @@
 //   NvidiaMonitorCli --print [--watch [<seconds>]]
 //   NvidiaMonitorCli --probe
 //   NvidiaMonitorCli --update
+// --watch repaints flicker-free: the feed keeps the previous frame in memory and
+// redraws only the glyphs that actually changed (see FlickerFree.cs).
 // --print prints an nvidia-smi-style table once and exits 0 on success, or 1
 // when NVML / a GPU is unavailable (reason on stdout). With --watch it keeps
 // clearing and re-printing every <seconds> (default 1 s when the value is
@@ -75,7 +77,8 @@ for (var i = 0; i < args.Length; i++)
 // No recognized mode, or anything we don't understand → usage on stderr.
 if (!print && !probe && !update || unknown.Count > 0)
 {
-    Console.Error.WriteLine("Usage: NvidiaMonitorCli --print [--watch [<seconds>]] | NvidiaMonitorCli --probe | NvidiaMonitorCli --update  (no seconds value → 1 s)");
+    Console.Error.WriteLine(
+        "Usage: NvidiaMonitorCli --print [--watch [<seconds>]] | NvidiaMonitorCli --probe | NvidiaMonitorCli --update");
     return 2;
 }
 
@@ -181,6 +184,18 @@ Console.CancelKeyPress += (_, e) =>
     cts.Cancel();
 };
 
+// Enable VT processing so the ANSI redraw sequences below render (classic
+// conhost prints them literally without this). No-op when output is redirected.
+FlickerFree.TryEnableVt();
+
+// Anchor the live block at the very top with a single clear. After this the
+// renderer only overwrites rows in place, so there is no per-frame blank flash.
+try { Console.Clear(); } catch (Exception) { }
+
+// Hide the caret for the whole live feed so no cursor blinks in the redrawn
+// area. Reset() brings it back on exit.
+FlickerFree.HideCursorLive();
+
 // Update notice state: checked at startup and re-checked every hour while the
 // feed runs (same schedule as the GUI's DispatcherTimer), so a long-lived
 // --watch sees a release published after it started.
@@ -203,28 +218,25 @@ try
             nextCheckAt = DateTime.UtcNow.AddHours(1); // same cadence as the GUI's hourly timer
         }
 
-        try
-        {
-            Console.Clear(); // wipe so the re-render feels "live", like `watch`
-        }
-        catch (Exception)
-        {
-            // Cosmetic only: skip the wipe when stdout has no console buffer
-            // (e.g. the output is redirected to a file) and carry on.
-        }
-        Console.WriteLine($"NvidiaMonitor CLI --watch (every {interval.Value.ToString("0.##", CultureInfo.InvariantCulture)}s) — Ctrl-C to stop");
+        // Build the full frame (header + table + optional update notice) and paint
+        // it with the cell-level diff renderer.
+        var headerLine =
+            $"NvidiaMonitor CLI --watch (every {interval.Value.ToString("0.##", CultureInfo.InvariantCulture)}s) — Ctrl-C to stop";
+
+        string frame;
         try
         {
             var snap = await svc.RefreshAsync();
             var (ramUsed, ramTotal) = SystemMemory.Read(); // re-read every tick so the live feed tracks the OS
-            Console.WriteLine(SmiFormatter.Format(snap, ramUsed, ramTotal, UpdateService.CurrentReleaseTag));
+            frame = headerLine + "\n" + SmiFormatter.Format(snap, ramUsed, ramTotal, UpdateService.CurrentReleaseTag);
+            if (updateInfo is not null)
+                frame += "\n" + $"New version available: {updateInfo.Tag} ({updateInfo.ZipName}) — run: NvidiaMonitorCli --update";
+            FlickerFree.DrawCells(frame);
         }
         catch (Exception ex) // NVML hiccup: warn on stderr, keep going; next tick retries
         {
             Console.Error.WriteLine($"warn: refresh failed — {ex.Message}; retrying next interval");
         }
-
-        if (updateInfo is not null) PrintNotice(updateInfo);
 
         try
         {
@@ -238,6 +250,7 @@ try
 }
 finally
 {
+    FlickerFree.Reset(); // restore visible cursor
     await svc.ShutdownAsync(); // guaranteed to run, even on an unexpected exit
 }
 
