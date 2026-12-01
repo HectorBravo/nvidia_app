@@ -4,6 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
+| 24-11-2026 11:50:00 | [T50: CLI watch flicker-free redraw (cell-level dirty diff)](#task-t50-cli-watch-flicker-free-redraw-cell-level-dirty-diff) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 6/7 | 1h 30m | none |
 | 23-11-2026 13:05:27 | [T49: CLI — Mem Clock column was one char too wide (drop the extra padding space)](#task-t49-cli--mem-clock-column-was-one-char-too-wide-drop-the-extra-padding-space) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 3m | none |
 | 23-11-2026 12:51:05 | [T48: CLI — widen the Mem Clock column so a clock above 10000 MHz fits (`10501MHz`)](#task-t48-cli--widen-the-mem-clock-column-so-a-clock-above-10000-mhz-fits-10501mhz) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 6m | none |
 | 22-11-2026 23:35:37 | [T46: Match the GUI update-check schedule in the CLI (startup + hourly, was 10 min)](#task-t46-match-the-gui-update-check-schedule-in-the-cli-startup--hourly-was-10-min) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 3/3 | 4m | none |
@@ -40,6 +41,75 @@
 > 29 completed task(s) - [View completed tasks](#completed-tasks)
 
 ---
+---
+
+## Task T50: CLI watch flicker-free redraw (cell-level dirty diff)
+
+- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Type**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span>
+- **Created**: 24-11-2026 11:50:00
+- **Last Updated**: 02-12-2026 02:52:00
+- **Time Spent**: 1h 30m
+- **Branch**: [`feat/ai-flicker-free-console-redraw`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-flicker-free-console-redraw)
+- **Commit(s)**: [1008467](https://github.com/HectorBravo/nvidia_app/commit/1008467) (initial, flicker 0-6 selectable), [2673b6c](https://github.com/HectorBravo/nvidia_app/commit/2673b6c) (keep only cell-diff, drop 0-5) — pending merge into `main`
+- **Blockers**: none
+- **Findings & Notes**:
+  - `--watch` previously did `Console.Clear()` + reprint every tick → full blank flash each frame (the "flicker").
+  - Winning strategy: keep the previous frame in memory and repaint **only the glyphs whose value changed**, at their exact row+column (ANSI CUP). Header/timestamp/labels that don't change are never touched → near-zero flicker.
+  - Five alternatives (ANSI erase-line, full-buffer rewrite, fixed-size frame, alternate screen buffer, line-diff) were trialled as `--flicker 0-6`; cell-diff (6) was chosen and the others removed per user decision.
+  - Classic conhost (user's terminal: PowerShell 5.1, no `WT_SESSION`) prints ANSI escapes literally unless VT is enabled — `FlickerFree.TryEnableVt()` turns on `ENABLE_VIRTUAL_TERMINAL_PROCESSING` on stdout.
+  - `SmiFormatter` builds text with `AppendLine()` (CRLF); splitting on `\n` left a trailing `\r` that made a padded line's spaces overwrite its own text (lines appeared then vanished). Fixed by normalising CRLF/CR→LF before splitting.
+  - Width changed mid-run (`100%`→`0%`, `1000MB`→`5MB`): the diff pads both frames to a shared width = max(current, previous) so every column the wider value used is compared and erased — no stale glyphs.
+  - Verified by capturing the live stdout byte-stream and replaying it through a UTF-8 VT emulator (`°` = one column): all rows persist across refreshes, no ghosts, caret hidden during the feed and restored on exit.
+
+### User Confirmations
+
+**Pending (awaiting user response):**
+
+- None yet.
+
+**Confirmed (user provided):**
+
+- (02-12-2026 02:46:00) "commit on a new ai branch, no release (other agent has pending changes in this folder)" → done: branch pushed, no release.
+- (02-12-2026 02:52:00) "keep only the 6th (cell-diff) option, discard the others" → done: commit 2673b6c.
+- (02-12-2026 02:46:00) "add this to the tasklog" → this entry.
+
+### Subtasks / Plan
+
+- [x] Subtask 1 — Capture the flicker cause (`Console.Clear()`+reprint) and enumerate redraw strategies.
+- [x] Subtask 2 — Implement selectable strategies (`--flicker 0-6`) + folder-default selection for A/B testing.
+- [x] Subtask 3 — Enable VT on stdout so conhost renders escapes (fix literal `[2K` junk).
+- [x] Subtask 4 — Fix line-splitting CRLF bug (vanishing Driver/Build/time lines) and width-clamp to avoid wrap.
+- [x] Subtask 5 — Implement cell-level dirty diff with shared-width padding (handles shrink/grow cleanly).
+- [x] Subtask 6 — Simplify to only the cell-diff renderer: drop `--flicker` flag, folder-default, alt-screen and options 0-5.
+- [ ] Subtask 7 — After the user merges the branch: final task-log update (status done, merge hash) + fast-forward sync of the AI branch.
+
+### Full Context Notes for AI Agents
+
+> **Purpose**: self-contained knowledge base to resume/restart without other context.
+
+**Goal**: make `NvidiaMonitorCli --print --watch` repaint without flicker. Chosen approach = cell-level dirty diff.
+
+**Files (all under `src/NvidiaMonitor.Cli/`, on branch `feat/ai-flicker-free-console-redraw`):**
+- `FlickerFree.cs` — the whole renderer. Key members:
+  - `TryEnableVt()` — P/Invoke `GetStdHandle(-11)` / `GetConsoleMode` / `SetConsoleMode`, OR-in `ENABLE_VIRTUAL_TERMINAL_PROCESSING` (0x0004). Caches result; no-op if no console.
+  - `SplitLines(frame)` — `frame.Replace("\r\n","\n").Replace('\r','\n').Split('\n')` (kills the trailing-CR bug).
+  - `ClampWidth(line)` — truncate to `Console.WindowWidth - 1` (prevents auto-wrap → phantom rows).
+  - `DrawCells(string frame)` — the diff. Retains `_cellPrev` (string[] grid). First frame: `ESC[2J`+`ESC[H` (anchor top-left) then each row at absolute `ESC[row;1H`. Later frames: pad old & new rows to shared `maxLen = max(curMax, prevMax)`; skip identical rows; emit changed runs at `ESC[row;colH]`. Never emits newlines after the first frame (absolute CUP stays valid; buffer can't scroll).
+  - `HideCursorLive()` (`ESC[?25l`) called once before the loop; `Reset()` (`ESC[?25h` + clears state) in the `finally`.
+  - Constants: `ClearScreen = ESC[2J + ESC[H`; `HideCursor = ESC[?25l`; `ShowCursor = ESC[?25h`.
+- `Program.cs` — wiring. `--flicker` flag and `DefaultFlickerFromFolder()` REMOVED. Live loop (the `interval is not null` path): after `Console.CancelKeyPress` wiring it calls `FlickerFree.TryEnableVt()`, one `Console.Clear()` to anchor, `FlickerFree.HideCursorLive()`, then each tick builds `headerLine + "\n" + SmiFormatter.Format(...)` (+ optional update notice) and calls `FlickerFree.DrawCells(frame)`. `finally` → `FlickerFree.Reset()` + `svc.ShutdownAsync()`. Header line: `NvidiaMonitor CLI --watch (every {interval}s) — Ctrl-C to stop` (no option number).
+
+**Build/run**: `dotnet build src\NvidiaMonitor.Cli -c Release` → 0 warnings / 0 errors (verified). `--watch` implies `--print`; default interval 1 s.
+
+**Terminal/env**: user is on classic conhost under PowerShell 5.1 (Windows build 26300, no `WT_SESSION`) — VT must be explicitly enabled. `bin/` is git-ignored (test binaries live there).
+
+**Constraints**:
+- Another agent is actively working in this folder on `main` — do NOT touch `notes.md` or `main`'s code. Only `ai/AI_TASKLOG.md` (this file) is the allowed direct commit to `main`.
+- No release until the user asks.
+
+**Next step (Subtask 7)**: once the user merges `feat/ai-flicker-free-console-redraw` into `main`, set this task to done (real merge hash, final Time Spent), commit as a dedicated `docs(ai):` on `main`, then `git fetch` → checkout the AI branch → `git merge --ff-only origin/main` → `git push --force-with-lease`.
+
 ---
 
 ## Task T30: NVIDIA logo as app/window icon (resized to max 256x256)
