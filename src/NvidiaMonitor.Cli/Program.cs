@@ -2,9 +2,11 @@
 //
 // Usage:
 //   NvidiaMonitorCli --print
-//   NvidiaMonitorCli --print [--watch [<seconds>]]
+//   NvidiaMonitorCli --print [--watch [<seconds>]] [--flicker <0-5>]
 //   NvidiaMonitorCli --probe
 //   NvidiaMonitorCli --update
+// --flicker selects the console redraw strategy used by --watch (0-5;
+// default 1). See FlickerFree.cs for the implementation of each option.
 // --print prints an nvidia-smi-style table once and exits 0 on success, or 1
 // when NVML / a GPU is unavailable (reason on stdout). With --watch it keeps
 // clearing and re-printing every <seconds> (default 1 s when the value is
@@ -27,6 +29,8 @@ var print = false;
 var probe = false;
 var update = false;
 double? interval = null;
+int flickerOption = 1; // overridden below: from folder name, else ANSI (option 1)
+bool flickerExplicit = false; // true only when --flicker was passed on the command line
 var unknown = new List<string>();
 
 for (var i = 0; i < args.Length; i++)
@@ -66,6 +70,26 @@ for (var i = 0; i < args.Length; i++)
             return 2;
         }
     }
+    else if (a.Equals("--flicker", StringComparison.OrdinalIgnoreCase))
+    {
+        // --flicker <1-6> selects the redraw strategy (see FlickerFree.cs):
+        //   1 = ANSI move-home + erase-line (default, no blank frame at all)
+        //   2 = full-buffer rewrite (clears tail only when frame shrinks)
+        //   3 = fixed-size frame (always same height, no Clear ever needed)
+        //   4 = alternate screen buffer + full-buffer rewrite
+        //   5 = line-diff (rewrite only the lines that changed)
+        //   6 = cell-diff (rewrite only the changed glyphs, at exact row+col)
+        //   0 = original Console.Clear() + reprint (for comparison)
+        if (i + 1 >= args.Length ||
+            !int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var opt) ||
+            opt < 0 || opt > 6)
+        {
+            Console.Error.WriteLine("Error: --flicker requires an integer value 0-6");
+            return 2;
+        }
+        flickerOption = opt;
+        flickerExplicit = true;
+    }
     else
     {
         unknown.Add(a);
@@ -75,9 +99,21 @@ for (var i = 0; i < args.Length; i++)
 // No recognized mode, or anything we don't understand → usage on stderr.
 if (!print && !probe && !update || unknown.Count > 0)
 {
-    Console.Error.WriteLine("Usage: NvidiaMonitorCli --print [--watch [<seconds>]] | NvidiaMonitorCli --probe | NvidiaMonitorCli --update  (no seconds value → 1 s)");
+    Console.Error.WriteLine(
+        "Usage: NvidiaMonitorCli --print [--watch [<seconds>]] [--flicker <0-6>] | " +
+        "NvidiaMonitorCli --probe | NvidiaMonitorCli --update\n" +
+        "  --flicker 0 = Console.Clear (original)   1 = ANSI (default)\n" +
+        "  --flicker 2 = full-buffer rewrite        3 = fixed-size frame\n" +
+        "  --flicker 4 = alt screen + rewrite       5 = line-diff redraw\n" +
+        "  --flicker 6 = cell-diff redraw (only changed glyphs)");
     return 2;
 }
+
+// When --flicker was NOT passed, default to the number baked into the app folder
+// name (…\NvidiaMonitorCli_flicker_<N>\ → option N), so each variant folder runs
+// its own strategy with no flag. Falls back to 1 for any other folder (dev/build).
+if (!flickerExplicit)
+    flickerOption = DefaultFlickerFromFolder();
 
 // Blue console text, restored afterwards — used only for the update notice.
 static void WriteBlueLine(string message)
@@ -181,6 +217,24 @@ Console.CancelKeyPress += (_, e) =>
     cts.Cancel();
 };
 
+// Enable VT processing so the ANSI redraw sequences below render (classic
+// conhost prints them literally without this). No-op when output is redirected.
+FlickerFree.TryEnableVt();
+
+// Anchor the live block at the very top with a single clear. After this the
+// renderer only overwrites rows in place, so there is no per-frame blank flash.
+try { Console.Clear(); } catch (Exception) { }
+
+// Hide the caret for the whole live feed (VT-based options 1/4/5) so no cursor
+// blinks in the redrawn area. Reset() brings it back on exit.
+if (flickerOption == 1 || flickerOption == 4 || flickerOption == 5 || flickerOption == 6)
+    FlickerFree.HideCursorLive();
+
+// Option 4 uses the alternate screen buffer: enter it before the loop and
+// restore the original screen on exit (so the terminal looks as it did
+// before the watch started).
+if (flickerOption == 4) FlickerFree.EnterAltScreen();
+
 // Update notice state: checked at startup and re-checked every hour while the
 // feed runs (same schedule as the GUI's DispatcherTimer), so a long-lived
 // --watch sees a release published after it started.
@@ -203,28 +257,26 @@ try
             nextCheckAt = DateTime.UtcNow.AddHours(1); // same cadence as the GUI's hourly timer
         }
 
-        try
-        {
-            Console.Clear(); // wipe so the re-render feels "live", like `watch`
-        }
-        catch (Exception)
-        {
-            // Cosmetic only: skip the wipe when stdout has no console buffer
-            // (e.g. the output is redirected to a file) and carry on.
-        }
-        Console.WriteLine($"NvidiaMonitor CLI --watch (every {interval.Value.ToString("0.##", CultureInfo.InvariantCulture)}s) — Ctrl-C to stop");
+        // Build the full frame (header + table) then let FlickerFree pick the
+        // redraw strategy (option 0 still does Console.Clear + WriteLine).
+        var headerLine = flickerOption == 0
+            ? $"NvidiaMonitor CLI --watch (every {interval.Value.ToString("0.##", CultureInfo.InvariantCulture)}s) — flicker: 0 (original Console.Clear) — Ctrl-C to stop"
+            : $"NvidiaMonitor CLI --watch (every {interval.Value.ToString("0.##", CultureInfo.InvariantCulture)}s) — flicker: {flickerOption} — Ctrl-C to stop";
+
+        string frame;
         try
         {
             var snap = await svc.RefreshAsync();
             var (ramUsed, ramTotal) = SystemMemory.Read(); // re-read every tick so the live feed tracks the OS
-            Console.WriteLine(SmiFormatter.Format(snap, ramUsed, ramTotal, UpdateService.CurrentReleaseTag));
+            frame = headerLine + "\n" + SmiFormatter.Format(snap, ramUsed, ramTotal, UpdateService.CurrentReleaseTag);
+            if (updateInfo is not null)
+                frame += "\n" + $"New version available: {updateInfo.Tag} ({updateInfo.ZipName}) — run: NvidiaMonitorCli --update";
+            FlickerFree.Draw(frame, flickerOption);
         }
         catch (Exception ex) // NVML hiccup: warn on stderr, keep going; next tick retries
         {
             Console.Error.WriteLine($"warn: refresh failed — {ex.Message}; retrying next interval");
         }
-
-        if (updateInfo is not null) PrintNotice(updateInfo);
 
         try
         {
@@ -238,6 +290,8 @@ try
 }
 finally
 {
+    if (flickerOption == 4) FlickerFree.LeaveAltScreen();
+    FlickerFree.Reset(); // restore visible cursor (harmless for options 1-3)
     await svc.ShutdownAsync(); // guaranteed to run, even on an unexpected exit
 }
 
@@ -260,4 +314,27 @@ static async Task<UpdateService.UpdateInfo?> CheckOrDefaultAsync(Task<UpdateServ
 // One blue line under the table — display only, `--update` does the install.
 static void PrintNotice(UpdateService.UpdateInfo info) =>
     WriteBlueLine($"New version available: {info.Tag} ({info.ZipName}) — run: NvidiaMonitorCli --update");
+
+// Read the trailing option number from the app's own folder name, e.g. a folder
+// named "NvidiaMonitorCli_flicker_3" → 3. Returns 1 when the name carries no
+// valid 0-5 marker (the ordinary bin\NvidiaMonitorCli or a dev checkout).
+static int DefaultFlickerFromFolder()
+{
+    try
+    {
+        var dir = System.IO.Path.GetFileName(
+            System.AppContext.BaseDirectory.TrimEnd(System.IO.Path.DirectorySeparatorChar,
+                                                     System.IO.Path.AltDirectorySeparatorChar));
+        var m = System.Text.RegularExpressions.Regex.Match(
+            dir ?? string.Empty, @"flicker_(?<n>\d+)$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (m.Success && int.TryParse(m.Groups["n"].Value, out var n) && n >= 0 && n <= 6)
+            return n;
+    }
+    catch (Exception)
+    {
+        // Any path/IO oddity → fall back to the safe default.
+    }
+    return 1;
+}
 
