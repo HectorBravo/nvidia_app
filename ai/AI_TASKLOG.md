@@ -4,6 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
+| 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 0/10 | 0m | none |
 | 23-11-2026 13:05:27 | [T49: CLI — Mem Clock column was one char too wide (drop the extra padding space)](#task-t49-cli--mem-clock-column-was-one-char-too-wide-drop-the-extra-padding-space) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 3m | none |
 | 23-11-2026 12:51:05 | [T48: CLI — widen the Mem Clock column so a clock above 10000 MHz fits (`10501MHz`)](#task-t48-cli--widen-the-mem-clock-column-so-a-clock-above-10000-mhz-fits-10501mhz) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 6m | none |
 | 22-11-2026 23:35:37 | [T46: Match the GUI update-check schedule in the CLI (startup + hourly, was 10 min)](#task-t46-match-the-gui-update-check-schedule-in-the-cli-startup--hourly-was-10-min) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 3/3 | 4m | none |
@@ -40,6 +41,65 @@
 > 30 completed task(s) - [View completed tasks](#completed-tasks)
 
 ---
+---
+
+## Task T51: Committed-memory chart+column, VRAM Memory % column, System RAM rename, pressure coloring
+
+- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Type**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span>
+- **Created**: 02-12-2026 03:04:14
+- **Last Updated**: 02-12-2026 03:16:00
+- **Time Spent**: 12m
+- **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color)
+- **Commit(s)**: pending
+- **Blockers**: none
+- **Findings & Notes**:
+  - Four user requests bundled: (1) GUI chart + CLI column for **Committed memory** (Commit Charge = TotalPageFile − AvailPageFile, same `GlobalMemoryStatusEx`), placed below System RAM in the GUI and after System RAM in the CLI; (2) rename CLI `Memory` → **VRAM Memory** and add a used-% like SysRam (`NN% used/totalMB`); (3) rename CLI `SysRAM` → **System RAM** (fits one line, width 13 unchanged); (4) white/yellow/orange/red **pressure coloring** of the value+percentage (never the totals).
+  - Coloring bands (user-specified): 0–50 white, 51–75 yellow, 76–90 orange, 91–100 red. For non-percentage figures the band is driven by the metric's pressure fraction (% of its total/cap); Temp uses its own °C value on the 0–100 scale.
+  - Coloring scope (user-confirmed): GPU use%, Mem use%, SM%, Temp, VRAM used%+used MB, Fan%, System RAM %+used, Commit %+used. **Power is NOT colored** (user removed it). Clocks / PCIe / Id / Name stay plain.
+  - Column names confirmed by user: CLI `Memory` → **VRAM Memory** (wrap VRAM/Memory on the two header lines); new commit column header = **Commit SysMem**.
+  - Widths: `WMemory` 13 → **17** (value `96% 23784/24576MB`); new `WCommit` = **14** (header `Commit SysMem` is 13, value `98% 188/191GB` is 13).
+  - Constraint: the other agent's merged `FlickerFree.DrawCells` diffs the frame char-by-char at fixed columns → ANSI SGR codes must NOT inflate padded cell widths. Design: keep the frame visible-text for alignment; `DrawCells` diffs a de-escaped copy and writes the escaped one.
+  - Concurrency: other agent's flicker work is merged into `main` (HEAD `18c6ed6`); working tree clean except untracked `notes.md` (their retro scratch — leave untouched).
+
+### User Confirmations
+
+**Pending (awaiting user response):**
+
+- None yet.
+
+**Confirmed (user provided):**
+
+- (02-12-2026) "current/confirmed system memory" metric → **Committed memory (Commit Charge)** = TotalPageFile − AvailPageFile.
+- (02-12-2026) coloring scope → pressure metrics only; clocks+PCIe+Id+Name plain.
+- (02-12-2026) CLI column names → `Memory` becomes **VRAM Memory**; the new commit column is **Commit SysMem**.
+- (02-12-2026) **Power column: no pressure colors** (removed from the colored set).
+
+### Subtasks / Plan
+
+- [ ] Subtask 1 — GUI `SystemMemory.cs`: extend `Read()` to also return `(committed, commitLimit)`.
+- [ ] Subtask 2 — GUI `MainWindow.cs`: `_commitHistory` ring + sample in `ApplySnapshot`; new `CommitSeriesKey = -2`.
+- [ ] Subtask 3 — GUI `MainWindow.cs`: new "Committed Memory (%)" ChartSpec right after System RAM; `_runningMax` seed insert.
+- [ ] Subtask 4 — GUI `MainWindow.UpdateCharts`: build committed-% series + handle in the `SystemRam` branch (denominator = commit-limit GiB).
+- [ ] Subtask 5 — CLI `SystemMemory.cs`: `Read()` returns `(used, total, committed, commitLimit)`.
+- [ ] Subtask 6 — CLI `SmiFormatter.cs`: rename SysRAM→System RAM header; VRAM Memory header + `NN% used/totalMB` value (+width); new Commit SysMem column after System RAM.
+- [ ] Subtask 7 — CLI `SmiFormatter.cs`: pressure-color helper (white/yellow/orange/red bands) applied to the confirmed metrics only (NOT Power), wrapping padded cells in SGR codes; add `useColor` param to `Format`.
+- [ ] Subtask 8 — CLI `FlickerFree.DrawCells`: diff on a de-escaped copy so inline SGR codes don't break column math.
+- [ ] Subtask 9 — CLI `Program.cs`: pass committed values + `useColor` into both `Format` call sites; enable VT for one-shot print.
+- [ ] Subtask 10 — Build `-c Release` (0/0) + live `--print`/`--watch` check; refresh `ai/PROJECT_DESCRIPTION.md`.
+
+### Full Context Notes for AI Agents
+
+> **Purpose**: self-contained knowledge base to resume/restart without other context.
+
+- **Files that change**: GUI `src/NvidiaMonitor/SystemMemory.cs`, `src/NvidiaMonitor/MainWindow.cs`; CLI `src/NvidiaMonitor.Cli/SystemMemory.cs`, `SmiFormatter.cs`, `FlickerFree.cs`, `Program.cs`. Shared libs (`Contracts`/`NvmlCore`) untouched → after merge, `release.ps1 --merge` bumps BOTH gui and cli streams.
+- **GUI System RAM plumbing (mirror this for Committed)**: ring `_ramHistory` (MainWindow.cs L30, cap 720); sample in `ApplySnapshot` L469-471; spec at index 0 L867-872 (`SystemRam: true`); build loop L931-936 sets `SetAbsUnit("GiB")`+`SetShowAbsTotal(true)`; `UpdateCharts` RAM branch L608-620 (single series key `SystemSeriesKey=-1`, ceiling 100, pctBase = totalBytes/2^30). `ChartController.SeriesBrush(key)` colors ANY negative key light-blue (#58a6ff) → reuse with a new `-2` key. `_runningMax` L67 order comment: ram, memUsed, util, memUtil, temp, smUtil, power, pcieBw, clock, memClock.
+- **CLI table (SmiFormatter.cs)**: width consts L19-31; header line 1 L64-76, header line 2 L78-90, dash row L92-105, data rows L111-126. `SysRam()` helper L180 renders `NN% used/totalGB`; `Memory()` L167 renders `used/totalMB`. Program.cs call sites: one-shot L168-169, watch L230-231.
+- **FlickerFree.DrawCells (L91-144)**: pads both frames to shared maxLen and diffs char-by-char; writes only changed runs at CUP. Inline SGR codes must be stripped for the diff (visible width) — add a `StripSgr` used on old/new before comparing, while emitting the escaped substring.
+- **Color bands**: ≤50 white (`\x1b[97m`), 51-75 yellow (`\x1b[93m`), 76-90 orange (`\x1b[38;5;208m`), 91-100 red (`\x1b[91m`); reset `\x1b[0m`. Only wrap the pressure portion of a cell, not its `/total`.
+- **Build/run**: `dotnet build nvidia_app.sln -c Release`; publish CLI to `bin/NvidiaMonitorCli`, GUI to `bin/NvidiaMonitor`. Kill running exes first (`Stop-Process NvidiaMonitor,NvidiaMonitorCli`).
+- **Git**: AI_bot identity via env vars (email stays user's); `[ai]` tag; dedicated log commit before code push; PR via gh; never push to main directly.
+
 ---
 
 ## Task T50: CLI watch flicker-free redraw (cell-level dirty diff)
