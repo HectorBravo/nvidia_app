@@ -4,7 +4,6 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
-| 24-11-2026 11:50:00 | [T50: CLI watch flicker-free redraw (cell-level dirty diff)](#task-t50-cli-watch-flicker-free-redraw-cell-level-dirty-diff) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 6/7 | 1h 30m | none |
 | 23-11-2026 13:05:27 | [T49: CLI — Mem Clock column was one char too wide (drop the extra padding space)](#task-t49-cli--mem-clock-column-was-one-char-too-wide-drop-the-extra-padding-space) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 3m | none |
 | 23-11-2026 12:51:05 | [T48: CLI — widen the Mem Clock column so a clock above 10000 MHz fits (`10501MHz`)](#task-t48-cli--widen-the-mem-clock-column-so-a-clock-above-10000-mhz-fits-10501mhz) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 6m | none |
 | 22-11-2026 23:35:37 | [T46: Match the GUI update-check schedule in the CLI (startup + hourly, was 10 min)](#task-t46-match-the-gui-update-check-schedule-in-the-cli-startup--hourly-was-10-min) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 3/3 | 4m | none |
@@ -38,20 +37,20 @@
 | 16-10-2026 16:28:52 | [T12: Calculated window size (not maximized) + green "slide" scrollbars](#task-t12-calculated-window-size-not-maximized-green-slide-scrollbars) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 6/6 | 1h 2m | none |
 | 16-10-2026 13:04:01 | [T11: Chart readouts: pct of memory/power, CUDA device + GPU name, 100 °C cap, white legend, full-height start](#task-t11-chart-readouts-pct-of-memorypower-cuda-device-gpu-name-100-c-cap-white-legend-fullheight-start) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 7/7 | 2h 20m | none |
 
-> 29 completed task(s) - [View completed tasks](#completed-tasks)
+> 30 completed task(s) - [View completed tasks](#completed-tasks)
 
 ---
 ---
 
 ## Task T50: CLI watch flicker-free redraw (cell-level dirty diff)
 
-- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Status**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span>
 - **Type**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span>
 - **Created**: 24-11-2026 11:50:00
-- **Last Updated**: 02-12-2026 02:52:00
+- **Last Updated**: 02-12-2026 02:54:33
 - **Time Spent**: 1h 30m
 - **Branch**: [`feat/ai-flicker-free-console-redraw`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-flicker-free-console-redraw)
-- **Commit(s)**: [1008467](https://github.com/HectorBravo/nvidia_app/commit/1008467) (initial, flicker 0-6 selectable), [2673b6c](https://github.com/HectorBravo/nvidia_app/commit/2673b6c) (keep only cell-diff, drop 0-5) — pending merge into `main`
+- **Commit(s)**: [1008467](https://github.com/HectorBravo/nvidia_app/commit/1008467) (initial, flicker 0-6 selectable), [2673b6c](https://github.com/HectorBravo/nvidia_app/commit/2673b6c) (keep only cell-diff, drop 0-5), merged into `main` via [0da13db](https://github.com/HectorBravo/nvidia_app/commit/0da13db)
 - **Blockers**: none
 - **Findings & Notes**:
   - `--watch` previously did `Console.Clear()` + reprint every tick → full blank flash each frame (the "flicker").
@@ -82,7 +81,7 @@
 - [x] Subtask 4 — Fix line-splitting CRLF bug (vanishing Driver/Build/time lines) and width-clamp to avoid wrap.
 - [x] Subtask 5 — Implement cell-level dirty diff with shared-width padding (handles shrink/grow cleanly).
 - [x] Subtask 6 — Simplify to only the cell-diff renderer: drop `--flicker` flag, folder-default, alt-screen and options 0-5.
-- [ ] Subtask 7 — After the user merges the branch: final task-log update (status done, merge hash) + fast-forward sync of the AI branch.
+- [x] Subtask 7 — After the user merges the branch: final task-log update (status done, merge hash) + fast-forward sync of the AI branch. (Merged via 0da13db.)
 
 ### Full Context Notes for AI Agents
 
@@ -3284,6 +3283,7 @@ src/
 
 | Created | Task | Type | Subtasks | Time Spent |
 |---------|------|------|----------|------------|
+| 24-11-2026 11:50:00 | [T50: CLI watch flicker-free redraw (cell-level dirty diff)](#task-t50-cli-watch-flicker-free-redraw-cell-level-dirty-diff) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 7/7 | 1h 30m |
 | 23-11-2026 13:05:27 | [T49: CLI — Mem Clock column was one char too wide (drop the extra padding space)](#task-t49-cli--mem-clock-column-was-one-char-too-wide-drop-the-extra-padding-space) | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 3m |
 | 23-11-2026 12:51:05 | [T48: CLI — widen the Mem Clock column so a clock above 10000 MHz fits (`10501MHz`)](#task-t48-cli--widen-the-mem-clock-column-so-a-clock-above-10000-mhz-fits-10501mhz) | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 6m |
 | 22-11-2026 23:45:37 | [T47: Rename the CLI app NvmlTest → "NvidiaMonitor CLI" (output/binaries/docs), consolidated release](#task-t47-rename-the-cli-app-nvmltest--nvidiamonitor-cli-outputbinariesdocs-consolidated-release) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">refactor</span> | 7/7 | 14m |
