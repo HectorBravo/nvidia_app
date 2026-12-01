@@ -176,81 +176,56 @@ public static class FlickerFree
         var rows = Math.Max(lines.Count, _cellPrev.Length);
         for (var r = 0; r < rows; r++)
         {
-            // Both sides padded to the shared visible width so columns a wider value used
-            // but the narrower one no longer fills are compared (digit vs ' ') and erased.
+            // Compare the two lines in visible space. If ANY visible cell differs, repaint
+            // the WHOLE row with its correct escapes rather than emitting partial runs: a
+            // run-based diff cannot re-emit the escape state that opens mid-token, so it
+            // leaks color and mis-targets CUP (the overlap you saw under load). Repainting
+            // only rows whose visible content actually changed is still flicker-free — the
+            // many unchanged rows are left untouched.
             var oldLine = PadVisible(r < _cellPrev.Length ? _cellPrev[r] : string.Empty, maxLen);
             var newLine = PadVisible(r < lines.Count ? lines[r] : string.Empty, maxLen);
 
-            // Walk both lines in lock-step over visible cells. A run of differing visible
-            // glyphs is emitted as the raw substring (escapes included) that produced it,
-            // addressed by its VISIBLE column so colour-length changes never mis-target CUP.
-            int visCol = 0;
-            int iOld = 0, iNew = 0;
-            int runStartVis = -1;      // visible column where the current changed run began
-            int runRawStart = -1;      // index into newLine where that run's raw bytes began
+            if (VisibleEqual(oldLine, newLine)) continue;
 
-            while (visCol < maxLen)
-            {
-                var (oldGlyph, oldEsc, iOldNext) = ReadCell(oldLine, iOld);
-                var (newGlyph, newEsc, iNewNext) = ReadCell(newLine, iNew);
-
-                bool same = oldGlyph == newGlyph && oldEsc == newEsc;
-                if (!same)
-                {
-                    if (runStartVis < 0)
-                    {
-                        runStartVis = visCol;
-                        runRawStart = iNew - newEsc.Length; // include the escape that opens this cell
-                    }
-                }
-                else if (runStartVis >= 0)
-                {
-                    FlushRun(sb, r, runStartVis, newLine.Substring(runRawStart, iNew - runRawStart));
-                    runStartVis = -1;
-                }
-
-                visCol++;
-                iOld = iOldNext;
-                iNew = iNewNext;
-            }
-
-            if (runStartVis >= 0)
-                FlushRun(sb, r, runStartVis, newLine.Substring(runRawStart, iNew - runRawStart));
+            sb.Append(Esc + "[" + (r + 1) + ";1H");
+            sb.Append(newLine);
         }
 
         _cellPrev = lines.ToArray();
         Console.Write(sb.ToString());
     }
 
-    private static void FlushRun(StringBuilder sb, int row, int visCol, string raw) =>
-        sb.Append(Esc + "[" + (row + 1) + ";" + (visCol + 1) + "H").Append(raw);
-
-    /// <summary>Read one visible cell starting at <paramref name="i"/>: consume any leading
-    /// SGR sequences, then the single visible glyph. Returns the glyph char, the raw escape
-    /// text that preceded it, and the index just past the glyph.</summary>
-    private static (char glyph, string esc, int next) ReadCell(string s, int i)
+    /// <summary>True when two escape-bearing lines render the same visible glyphs in the
+    /// same order, ignoring SGR codes (which cost no columns). Used to decide whether a
+    /// row needs repainting at all.</summary>
+    private static bool VisibleEqual(string a, string b)
     {
-        var esc = new StringBuilder();
+        int i = 0, j = 0;
+        while (true)
+        {
+            SkipSgr(a, ref i);
+            SkipSgr(b, ref j);
+            char ca = i < a.Length ? a[i] : '\0';
+            char cb = j < b.Length ? b[j] : '\0';
+            if (ca != cb) return false;
+            if (ca == '\0') return true; // both exhausted together
+            i++; j++;
+        }
+    }
+
+    private static void SkipSgr(string s, ref int i)
+    {
         while (i < s.Length && s[i] == '\u001b')
         {
-            int j = i + 1;
-            if (j < s.Length && s[j] == '[')
+            int k = i + 1;
+            if (k < s.Length && s[k] == '[')
             {
-                j++;
-                while (j < s.Length && !(s[j] >= 'm' && s[j] <= '~')) j++;
-                if (j < s.Length && s[j] == 'm')
-                {
-                    esc.Append(s, i, j - i + 1);
-                    i = j + 1;
-                    continue;
-                }
+                k++;
+                while (k < s.Length && !(s[k] >= 'm' && s[k] <= '~')) k++;
+                if (k < s.Length && s[k] == 'm') { i = k + 1; continue; }
             }
-            break; // not a well-formed SGR: treat the ESC as a visible glyph below
+            break; // not a well-formed SGR: stop skipping, let the caller see the char
         }
-
-        if (i < s.Length)
-            return (s[i], esc.ToString(), i + 1);
-        return ('\0', esc.ToString(), i); // ran past the end (shouldn't happen after padding)
     }
 
     /// <summary>Restore the console on exit (cursor visible) and forget the retained

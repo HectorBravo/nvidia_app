@@ -49,8 +49,8 @@
 - **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
 - **Type**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
 - **Created**: 02-12-2026 03:29:29
-- **Last Updated**: 02-12-2026 03:29:29
-- **Time Spent**: 5m
+- **Last Updated**: 02-12-2026 03:54:26
+- **Time Spent**: 30m
 - **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color) (follow-up to T51, same PR #26)
 - **Commit(s)**: pending
 - **Blockers**: none
@@ -59,6 +59,9 @@
   - **Width fix**: added SGR-aware `VisibleWidth` + `PadVisibleToWidth`; `VramMemory`/`SysRam`/`Commit` now take a `width` and pad to VISIBLE width internally (partial colouring `% used` coloured, `/total` plain preserved); `ColorPctL`/`ColorTemp` pad the visible text then wrap only the value. Verified in Windows Terminal via screenshot: all columns aligned; ≤50 default white, 51-75 yellow, 91-100 red, totals plain.
   - **GUI**: removed `TabControl` + `_tabs` field + `StyleTabControl`; `BuildTabs()`→`BuildChartsView()` (void) builds the charts `ScrollViewer`, placed directly in `_root` row 1. `_grid`/`BuildGrid` kept (still fed by `ApplySnapshot`) but no longer shown or measured; `OnLayoutUpdated` sizes from the charts stack only and drops the tab-strip term + margin math (`w-61`→`w-49`).
   - **Incident**: my screenshot helper used broad `Stop-Process -Name ...` which risked closing the user's own terminals. Correction: kill ONLY the PID I launched; do not launch/kill GUI processes unprompted.
+  - **Watch-mode overlap bug (user screenshot)**: under load, `--watch` produced overlapping values (`44379300/420W`, `3235%99028GB`) and literal `[7m`/`[0m` fragments. Root cause = the run-based cell diff in `FlickerFree.DrawCells`: it emitted changed *runs* as raw substrings addressed by visible column, but a run starting mid-token cannot re-emit the SGR state that opened before it → leaked color + mis-targeted CUP → adjacent cells overwrote each other. Only reproduces with color ON (real console) — static `--print`/redirect never hit it (`useColor = !IsOutputRedirected`).
+  - **Fix**: replaced the per-run diff with **whole-row repaint** — compare old/new line in visible space (`VisibleEqual`, SGR-ignoring); if any visible glyph differs, emit `\x1b[row;1H` + the entire new line (correct escapes). Unchanged rows are skipped → still flicker-free. Removed now-dead `FlushRun`/`ReadCell`.
+  - **Verified deterministically** (throwaway net8 project compiling `FlickerFree.cs` directly, colored frames incl. shrink+band-change): raw output has zero malformed escapes and every repaint is column-1 (`CUP_COL1=3 CUP_OTHERCOL=0`). Window-title screenshot capture of Windows Terminal was unreliable (HWND not found), so used the in-process byte-level test instead.
 
 ### User Confirmations
 
@@ -79,6 +82,7 @@
 - [x] Subtask 3 — GUI `MainWindow`: remove TabControl + Overview tab; charts ScrollViewer is the main content; drop `_tabs`/`StyleTabControl`.
 - [x] Subtask 4 — GUI `MainWindow.OnLayoutUpdated`: size from charts only, remove tab-strip chrome.
 - [ ] Subtask 5 — Build (0/0 ✅) + real-terminal screenshot verification of CLI alignment/colors (✅ for CLI; GUI screenshot pending user consent to relaunch).
+- [x] Subtask 6 — `FlickerFree.DrawCells`: replace run-based diff with whole-row repaint (fixes watch-mode overlap + leaked `[7m`/`[0m` under load); remove dead `FlushRun`/`ReadCell`; verified byte-level via throwaway harness.
 
 ### Full Context Notes for AI Agents
 
@@ -88,6 +92,7 @@
 - **Width bug root cause**: `PadL(value, W)` / `.PadRight` count raw length; ANSI `\x1b[...m` codes are 0 visible columns, so colored cells under-padded and shifted every following column right (visible from the VRAM Memory column onward). Fix = measure/pad on visible text.
 - **GUI layout after change**: `_root` rows = headerRow(0) / `_chartsScroll`(1, star) / `_statusText`(2). No `TabControl`. `_grid` still built+fed but not in the visual tree; excluded from `MeasureFit`.
 - **Terminal-safety rule (user)**: when launching apps for verification, capture `$proc.Id` and kill ONLY that PID. Never `Stop-Process -Name <app>` broadly — it closes the user's own windows.
+- **FlickerFree watch diff (post-fix)**: `DrawCells` now does whole-row repaint (`VisibleEqual` + `SkipSgr` helpers). First frame = clear+home+all rows; later frames emit `\x1b[row;1H`+full line only for rows whose VISIBLE glyphs changed. Dead code `FlushRun`/`ReadCell` removed. This is the file to edit if watch-mode artifacts ever reappear.
 
 ---
 
