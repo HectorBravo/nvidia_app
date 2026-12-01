@@ -51,7 +51,7 @@
 - **Last Updated**: 02-12-2026 03:15:30
 - **Time Spent**: 25m
 - **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color)
-- **Commit(s)**: pending
+- **Commit(s)**: [1b4abfc](https://github.com/HectorBravo/nvidia_app/commit/1b4abfc) (plan/log), [db5ee97](https://github.com/HectorBravo/nvidia_app/commit/db5ee97) (code+docs), PR [#26](https://github.com/HectorBravo/nvidia_app/pull/26) → awaiting merge; run `release.ps1 --merge` after merge (bumps BOTH gui + cli streams).
 - **Blockers**: none
 - **Findings & Notes**:
   - Four user requests bundled: (1) GUI chart + CLI column for **Committed memory** (Commit Charge = TotalPageFile − AvailPageFile, same `GlobalMemoryStatusEx`), placed below System RAM in the GUI and after System RAM in the CLI; (2) rename CLI `Memory` → **VRAM Memory** and add a used-% like SysRam (`NN% used/totalMB`); (3) rename CLI `SysRAM` → **System RAM** (fits one line, width 13 unchanged); (4) white/yellow/orange/red **pressure coloring** of the value+percentage (never the totals).
