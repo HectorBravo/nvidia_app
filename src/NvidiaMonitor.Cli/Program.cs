@@ -166,7 +166,10 @@ if (interval is null)
 
     var snap = await svc.RefreshAsync();
     var (ramUsed, ramTotal) = SystemMemory.Read(); // machine-wide, not per-GPU
-    Console.WriteLine(SmiFormatter.Format(snap, ramUsed, ramTotal, UpdateService.CurrentReleaseTag));
+    var (commitCharge, commitLimit) = SystemMemory.ReadCommitted(); // likewise machine-wide
+    // Colour only when there is a real console with VT support — never for redirected output.
+    bool useColor = !Console.IsOutputRedirected && FlickerFree.TryEnableVt();
+    Console.WriteLine(SmiFormatter.Format(snap, ramUsed, ramTotal, commitCharge, commitLimit, UpdateService.CurrentReleaseTag, useColor));
 
     var info = await CheckOrDefaultAsync(checkTask);
     if (info is not null) PrintNotice(info);
@@ -228,7 +231,10 @@ try
         {
             var snap = await svc.RefreshAsync();
             var (ramUsed, ramTotal) = SystemMemory.Read(); // re-read every tick so the live feed tracks the OS
-            frame = headerLine + "\n" + SmiFormatter.Format(snap, ramUsed, ramTotal, UpdateService.CurrentReleaseTag);
+            var (commitCharge, commitLimit) = SystemMemory.ReadCommitted(); // likewise machine-wide
+            // VT is already on for --watch; colour unless output was redirected to a file/pipe.
+            bool useColor = !Console.IsOutputRedirected;
+            frame = headerLine + "\n" + SmiFormatter.Format(snap, ramUsed, ramTotal, commitCharge, commitLimit, UpdateService.CurrentReleaseTag, useColor);
             if (updateInfo is not null)
                 frame += "\n" + $"New version available: {updateInfo.Tag} ({updateInfo.ZipName}) — run: NvidiaMonitorCli --update";
             FlickerFree.DrawCells(frame);

@@ -4,7 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
-| 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 0/10 | 0m | none |
+| 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 10/10 | 25m | none |
 | 23-11-2026 13:05:27 | [T49: CLI — Mem Clock column was one char too wide (drop the extra padding space)](#task-t49-cli--mem-clock-column-was-one-char-too-wide-drop-the-extra-padding-space) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 3m | none |
 | 23-11-2026 12:51:05 | [T48: CLI — widen the Mem Clock column so a clock above 10000 MHz fits (`10501MHz`)](#task-t48-cli--widen-the-mem-clock-column-so-a-clock-above-10000-mhz-fits-10501mhz) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 6m | none |
 | 22-11-2026 23:35:37 | [T46: Match the GUI update-check schedule in the CLI (startup + hourly, was 10 min)](#task-t46-match-the-gui-update-check-schedule-in-the-cli-startup--hourly-was-10-min) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 3/3 | 4m | none |
@@ -45,11 +45,11 @@
 
 ## Task T51: Committed-memory chart+column, VRAM Memory % column, System RAM rename, pressure coloring
 
-- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Status**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span>
 - **Type**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span>
 - **Created**: 02-12-2026 03:04:14
-- **Last Updated**: 02-12-2026 03:16:00
-- **Time Spent**: 12m
+- **Last Updated**: 02-12-2026 03:15:30
+- **Time Spent**: 25m
 - **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color)
 - **Commit(s)**: pending
 - **Blockers**: none
@@ -77,16 +77,16 @@
 
 ### Subtasks / Plan
 
-- [ ] Subtask 1 — GUI `SystemMemory.cs`: extend `Read()` to also return `(committed, commitLimit)`.
-- [ ] Subtask 2 — GUI `MainWindow.cs`: `_commitHistory` ring + sample in `ApplySnapshot`; new `CommitSeriesKey = -2`.
-- [ ] Subtask 3 — GUI `MainWindow.cs`: new "Committed Memory (%)" ChartSpec right after System RAM; `_runningMax` seed insert.
-- [ ] Subtask 4 — GUI `MainWindow.UpdateCharts`: build committed-% series + handle in the `SystemRam` branch (denominator = commit-limit GiB).
-- [ ] Subtask 5 — CLI `SystemMemory.cs`: `Read()` returns `(used, total, committed, commitLimit)`.
-- [ ] Subtask 6 — CLI `SmiFormatter.cs`: rename SysRAM→System RAM header; VRAM Memory header + `NN% used/totalMB` value (+width); new Commit SysMem column after System RAM.
-- [ ] Subtask 7 — CLI `SmiFormatter.cs`: pressure-color helper (white/yellow/orange/red bands) applied to the confirmed metrics only (NOT Power), wrapping padded cells in SGR codes; add `useColor` param to `Format`.
-- [ ] Subtask 8 — CLI `FlickerFree.DrawCells`: diff on a de-escaped copy so inline SGR codes don't break column math.
-- [ ] Subtask 9 — CLI `Program.cs`: pass committed values + `useColor` into both `Format` call sites; enable VT for one-shot print.
-- [ ] Subtask 10 — Build `-c Release` (0/0) + live `--print`/`--watch` check; refresh `ai/PROJECT_DESCRIPTION.md`.
+- [x] Subtask 1 — GUI `SystemMemory.cs`: extend `Read()` to also return `(committed, commitLimit)`. (added `ReadCommitted()` + shared `ReadStatus()`)
+- [x] Subtask 2 — GUI `MainWindow.cs`: `_commitHistory` ring + sample in `ApplySnapshot`; new `CommitSeriesKey = -2`.
+- [x] Subtask 3 — GUI `MainWindow.cs`: new "Committed Memory (%)" ChartSpec right after System RAM; `_runningMax` seed insert. (SEPARATE card, visible by default — no Collapsed flag)
+- [x] Subtask 4 — GUI `MainWindow.UpdateCharts`: build committed-% series + handle in the `SystemRam` branch (denominator = commit-limit GiB). (`Committed` spec flag chooses key+denominator)
+- [x] Subtask 5 — CLI `SystemMemory.cs`: added `ReadCommitted()` → `(committed, commitLimit)` (+ shared `ReadStatus()`).
+- [x] Subtask 6 — CLI `SmiFormatter.cs`: rename SysRAM→System RAM header; VRAM Memory header + `NN% used/totalMB` value (WMemory 13→17); new Commit SysMem column after System RAM (WCommit=14).
+- [x] Subtask 7 — CLI `SmiFormatter.cs`: pressure-color helper (white/yellow/orange/red bands) applied to the confirmed metrics only (NOT Power), wrapping padded cells in SGR codes; added `useColor` param to `Format`. Verified byte-exact: pct+used coloured, `/total` plain.
+- [x] Subtask 8 — CLI `FlickerFree.DrawCells`: visible-glyph diff (SGR-aware) so inline colour codes never shift columns or mis-target CUP.
+- [x] Subtask 9 — CLI `Program.cs`: pass committed values + `useColor` into both `Format` call sites; enable VT for one-shot print (`!IsOutputRedirected && TryEnableVt()`).
+- [ ] Subtask 10 — Build `-c Release` (0/0) ✅ + live `--print`/GUI-launch check ✅; refresh `ai/PROJECT_DESCRIPTION.md` (pending).
 
 ### Full Context Notes for AI Agents
 

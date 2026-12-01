@@ -28,6 +28,8 @@ public class MainWindow : Window
     // System RAM is not tied to any GPU, so it lives in its own bounded ring (one sample per
     // poll tick, same cadence as the GPU series). Kept newest-last; trimmed to capacity.
     private readonly Queue<RamSample> _ramHistory = new();
+    // Committed memory (Commit Charge) is likewise OS-wide and not tied to any GPU — its own ring.
+    private readonly Queue<CommitSample> _commitHistory = new();
     private const int RamCapacity = 720;
     // Shared timeline / zoom / crosshair / scroll state that keeps all charts in lock-step.
     private readonly ChartController _chartCtl = new();
@@ -62,9 +64,9 @@ public class MainWindow : Window
     private readonly System.Collections.Generic.List<ChartSpec> _specs = new();
 
     // Per-chart running Y-axis ceiling (auto-scales upward; never shrinks).
-    // Index order matches _charts/_specs: ram (0-100 % axis), memUsed (0-100 % axis), util,
+    // Index order matches _charts/_specs: ram (0-100 % axis), commit (0-100 % axis), memUsed (0-100 % axis), util,
     // memUtil, temp, smUtil, power, pcieBw, clock, memClock — the percent charts all seed at 100.
-    private readonly double[] _runningMax = { 100, 100, 100, 100, 100, 100, 400, 32, 2100, 1600 };
+    private readonly double[] _runningMax = { 100, 100, 100, 100, 100, 100, 100, 400, 32, 2100, 1600 };
 
     // One-shot fit-to-content startup sizing (see OnContentRendered).
     private readonly StackPanel _header;
@@ -470,6 +472,11 @@ public class MainWindow : Window
         _ramHistory.Enqueue(new RamSample(snap.Timestamp, ramUsed, ramTotal));
         while (_ramHistory.Count > RamCapacity) _ramHistory.Dequeue();
 
+        // Committed memory (Commit Charge) is OS-wide too — its own ring, same cadence.
+        var (commitCharge, commitLimit) = SystemMemory.ReadCommitted();
+        _commitHistory.Enqueue(new CommitSample(snap.Timestamp, commitCharge, commitLimit));
+        while (_commitHistory.Count > RamCapacity) _commitHistory.Dequeue();
+
         var rows = new List<GpuRow>(snap.Gpus.Count);
         foreach (var g in snap.Gpus)
         {
@@ -598,24 +605,56 @@ public class MainWindow : Window
             }
         }
 
+        // Committed memory ring → its own % series, aligned to the shared timeline exactly like
+        // the RAM array (same 1 Hz cadence, so commit.Length == ram.Length every tick). Denominator
+        // = commit limit (RAM + page file).
+        CommitSample[] commit = _commitHistory.ToArray();
+        double[] commitPct = new double[n];
+        {
+            int m = commit.Length;
+            int srcStart = Math.Max(0, m - n);
+            int lead = n - (m - srcStart);
+            for (int i = 0; i < lead; i++) commitPct[i] = 0;
+            for (int i = 0; i < n - lead; i++)
+            {
+                var cs = commit[srcStart + i];
+                commitPct[lead + i] = cs.CommitLimitBytes > 0 ? (double)cs.CommittedBytes / cs.CommitLimitBytes * 100.0 : 0.0;
+            }
+        }
+
         for (int c = 0; c < _charts.Count; c++)
         {
             var spec = _specs[c];
 
-            // System RAM chart: single light-blue series under the system key, fixed 0-100 %
-            // axis, denominator = total physical RAM in GiB (drives the "(used / total) GiB"
-            // parenthetical). It has no PCIe metadata.
+            // System RAM / Committed Memory charts: single light-blue series under a negative
+            // system key, fixed 0-100 % axis. Denominator drives the "(used / total) GiB"
+            // parenthetical — physical total for RAM, commit limit for Committed. No PCIe metadata.
             if (spec.SystemRam)
             {
-                _charts[c].SetSeries(
-                    timeline,
-                    new List<KeyValuePair<int, double[]>> { new(SystemSeriesKey, ramPct) },
-                    100,
-                    spec.Title, spec.Unit, spec.Decimals,
-                    null, null,
-                    ram.Length > 0 && ram[^1].TotalBytes > 0
-                        ? new List<KeyValuePair<int, double>> { new(SystemSeriesKey, ram[^1].TotalBytes / 1073741824.0) }
-                        : null);
+                if (spec.Committed)
+                {
+                    _charts[c].SetSeries(
+                        timeline,
+                        new List<KeyValuePair<int, double[]>> { new(CommitSeriesKey, commitPct) },
+                        100,
+                        spec.Title, spec.Unit, spec.Decimals,
+                        null, null,
+                        commit.Length > 0 && commit[^1].CommitLimitBytes > 0
+                            ? new List<KeyValuePair<int, double>> { new(CommitSeriesKey, commit[^1].CommitLimitBytes / 1073741824.0) }
+                            : null);
+                }
+                else
+                {
+                    _charts[c].SetSeries(
+                        timeline,
+                        new List<KeyValuePair<int, double[]>> { new(SystemSeriesKey, ramPct) },
+                        100,
+                        spec.Title, spec.Unit, spec.Decimals,
+                        null, null,
+                        ram.Length > 0 && ram[^1].TotalBytes > 0
+                            ? new List<KeyValuePair<int, double>> { new(SystemSeriesKey, ram[^1].TotalBytes / 1073741824.0) }
+                            : null);
+                }
                 continue;
             }
 
@@ -807,10 +846,29 @@ public class MainWindow : Window
         public long TotalBytes { get; }
     }
 
+    /// <summary>One committed-memory reading (bytes) stamped with the poll time — not tied to any GPU.</summary>
+    private readonly struct CommitSample
+    {
+        public CommitSample(DateTimeOffset timestamp, long committedBytes, long commitLimitBytes)
+        {
+            Timestamp = timestamp;
+            CommittedBytes = committedBytes;
+            CommitLimitBytes = commitLimitBytes;
+        }
+
+        public DateTimeOffset Timestamp { get; }
+        public long CommittedBytes { get; }
+        public long CommitLimitBytes { get; }
+    }
+
     // The System RAM series is stored under this pseudo-device key so it never collides with a
     // real GPU index (0..N) and sorts first in the legend/crosshair (which order by key). MetricChart
     // renders any negative key in light blue (MetricChart.SeriesBrush).
     private const int SystemSeriesKey = -1;
+
+    // The Committed Memory series uses a second negative pseudo-device key, so it too never
+    // collides with a GPU index and (like System RAM) renders light blue via SeriesBrush.
+    private const int CommitSeriesKey = -2;
 
     /// <summary>
     /// Declares one charted metric: its title, the Y-axis ceiling, and a selector
@@ -840,7 +898,10 @@ public class MainWindow : Window
         double LogFloor = 0,
         // Plotted from the OS-level System RAM ring instead of a GPU series (single light-blue
         // line, key = SystemSeriesKey). Selector is unused for these charts.
-        bool SystemRam = false);
+        bool SystemRam = false,
+        // Like SystemRam but fed from the committed-memory ring (key = CommitSeriesKey); the
+        // percentage denominator is the commit limit instead of physical total.
+        bool Committed = false);
 
     /// <summary>Builds the 2-tab control (Overview / Charts); Charts is the default tab.</summary>
     private TabControl BuildTabs()
@@ -870,6 +931,16 @@ public class MainWindow : Window
             Percent: true,
             PctValue: true,
             SystemRam: true));
+        // Committed Memory sits right below System RAM. It is OS-wide (not per-GPU) and plots the
+        // commit charge as a percentage of the commit limit (RAM + page file). Same light-blue line
+        // and GiB readout as System RAM (SystemRam flag), fed from the committed ring in UpdateCharts.
+        _specs.Add(new ChartSpec("Committed Memory (%)", "%", 0,
+            s => new List<double>(), // unused: fed from the OS-level committed ring in UpdateCharts
+            Pct: true,
+            Percent: true,
+            PctValue: true,
+            SystemRam: true,
+            Committed: true));
         // Memory Used is a percentage of *this card's own* memory (the total NVML reports for it),
         // so cards with different VRAM sizes share one 0-100 % axis. The same denominator (in MiB)
         // feeds the readout's "(NNNN MiB)" amount, which goes *after* the percentage (PctValue);

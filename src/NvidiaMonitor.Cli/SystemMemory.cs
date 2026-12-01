@@ -35,14 +35,43 @@ internal static class SystemMemory
     /// </summary>
     public static (long used, long total) Read()
     {
-        var status = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
-        if (!GlobalMemoryStatusEx(ref status) || status.ullTotalPhys == 0)
+        var status = ReadStatus();
+        if (status is null || status.Value.ullTotalPhys == 0)
             return (0, 0);
 
-        ulong used = status.ullTotalPhys - status.ullAvailPhys;
+        var s = status.Value;
+        ulong used = s.ullTotalPhys - s.ullAvailPhys;
         // Physical RAM fits comfortably in a signed long on any real machine; clamp anyway.
-        long total = (long)Math.Min(status.ullTotalPhys, long.MaxValue);
+        long total = (long)Math.Min(s.ullTotalPhys, long.MaxValue);
         long usedClamped = (long)Math.Min(used, long.MaxValue);
         return (usedClamped, total);
+    }
+
+    /// <summary>
+    /// Returns the OS-wide committed memory: (committedBytes, commitLimitBytes) — what Task
+    /// Manager labels "Committed" vs its limit. Commit charge = commit-limit minus available
+    /// commit, where the commit limit is RAM + page file (ullTotalPageFile). Or (0, 0) when the
+    /// OS call fails.
+    /// </summary>
+    public static (long committed, long commitLimit) ReadCommitted()
+    {
+        var status = ReadStatus();
+        if (status is null || status.Value.ullTotalPageFile == 0)
+            return (0, 0);
+
+        var s = status.Value;
+        ulong committed = s.ullTotalPageFile - s.ullAvailPageFile;
+        long limit = (long)Math.Min(s.ullTotalPageFile, long.MaxValue);
+        long committedClamped = (long)Math.Min(committed, long.MaxValue);
+        return (committedClamped, limit);
+    }
+
+    /// <summary>Raw MEMORYSTATUSEX read, or null when the OS call fails.</summary>
+    private static MEMORYSTATUSEX? ReadStatus()
+    {
+        var status = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+        if (!GlobalMemoryStatusEx(ref status))
+            return null;
+        return status;
     }
 }
