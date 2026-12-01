@@ -32,8 +32,10 @@ public static class SmiFormatter
     private const int WPcie    = 13;  // "PCIe"       | "4.0x16/32GB/s"
     private const int Sep      = 1;   // single space between columns (compact table)
 
-    // ANSI SGR pressure colours (reset after each). White ≤50, yellow 51-75, orange 76-90, red 91-100.
-    private const string CWhite  = "\u001b[97m";
+    // ANSI SGR pressure colours (reset after each). The ≤50 band uses the console's DEFAULT
+    // foreground — identical to every uncoloured field ("the current white"), so no code is
+    // emitted there. yellow 51-75, orange 76-90, red 91-100.
+    private const string CDefault = "";
     private const string CYellow = "\u001b[93m";
     private const string COrange = "\u001b[38;5;208m";
     private const string CRed    = "\u001b[91m";
@@ -120,8 +122,9 @@ public static class SmiFormatter
 
         // System RAM and committed memory are machine-wide, not per-GPU: the same reading
         // repeats on every row so the table stays rectangular (the user asked for columns).
-        var sysRam = SysRam(ramUsedBytes, ramTotalBytes, useColor);
-        var commit = Commit(committedBytes, commitLimitBytes, useColor);
+        // Both pad to their visible column width internally.
+        var sysRam = SysRam(ramUsedBytes, ramTotalBytes, WSysRam, useColor);
+        var commit = Commit(committedBytes, commitLimitBytes, WCommit, useColor);
 
         foreach (var g in s.Gpus)
         {
@@ -130,13 +133,13 @@ public static class SmiFormatter
             sb.Append(ColorPctL(g.GpuUtilizationPct, WUtil, useColor)).Append(Spaces(Sep));
             sb.Append(ColorPctL(g.MemoryUtilizationPct, WMemUtil, useColor)).Append(Spaces(Sep));
             sb.Append(ColorPctL(g.SmUtilizationPct, WSm, useColor)).Append(Spaces(Sep));
-            sb.Append(PadL(ColorTemp(g.TemperatureGpu, useColor), WTemp)).Append(Spaces(Sep));
+            sb.Append(ColorTemp(g.TemperatureGpu, WTemp, useColor)).Append(Spaces(Sep));
             sb.Append(PadL(Power(g.PowerMw, g.EnforcedPowerLimitMw), WPower)).Append(Spaces(Sep));
-            sb.Append(PadL(VramMemory(g.MemoryUsedBytes, g.MemoryTotalBytes, useColor), WMemory)).Append(Spaces(Sep));
+            sb.Append(VramMemory(g.MemoryUsedBytes, g.MemoryTotalBytes, WMemory, useColor)).Append(Spaces(Sep));
             sb.Append(PadL(MemClkVal(g.MemoryClockMhz), WMemClk)).Append(Spaces(Sep));
             sb.Append(ColorPctL(g.FanSpeedPct, WFan, useColor)).Append(Spaces(Sep));
-            sb.Append(PadL(sysRam, WSysRam)).Append(Spaces(Sep));
-            sb.Append(PadL(commit, WCommit)).Append(Spaces(Sep));
+            sb.Append(sysRam).Append(Spaces(Sep));
+            sb.Append(commit).Append(Spaces(Sep));
             sb.Append(PadL(Pcie(g), WPcie));
             sb.AppendLine();
         }
@@ -158,31 +161,66 @@ public static class SmiFormatter
 
     private static string Spaces(int n) => new string(' ', n);
 
-    /// <summary>Pressure colour for a 0-100 load value: white ≤50, yellow 51-75, orange 76-90,
-    /// red 91-100. Values outside 0-100 clamp to the nearest band.</summary>
-    private static string BandColor(double pct) =>
-        pct <= 50 ? CWhite : pct <= 75 ? CYellow : pct <= 90 ? COrange : CRed;
+    // ── SGR-aware padding ────────────────────────────────────────
+    // ANSI colour codes are 0 visible columns, so a cell's width must be measured on the
+    // text with those escape sequences stripped. PadVisibleToWidth appends spaces until the
+    // VISIBLE length equals the field width (the reset is already emitted before the pad, so
+    // the padding stays uncoloured). This is what keeps the table rectangular when useColor.
 
-    /// <summary>Wrap <paramref name="text"/> in a pressure colour (by <paramref name="pct"/>) when
-    /// <paramref name="useColor"/>, else return it unchanged. A negative pct sentinel stays plain.</summary>
-    private static string ColorBy(string text, double pct, bool useColor) =>
-        !useColor || pct < 0 ? text : BandColor(pct) + text + CReset;
+    /// <summary>Visible column count of a string: every SGR sequence ("ESC[ … m") counts 0.</summary>
+    private static int VisibleWidth(string s)
+    {
+        int n = 0;
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] == '\u001b')
+            {
+                int j = i + 1;
+                if (j < s.Length && s[j] == '[')
+                {
+                    j++;
+                    while (j < s.Length && !(s[j] >= 'm' && s[j] <= '~')) j++;
+                    if (j < s.Length && s[j] == 'm') { i = j; continue; } // SGR — zero columns
+                }
+            }
+            n++;
+        }
+        return n;
+    }
+
+    /// <summary>Right-pad a cell with spaces so its VISIBLE width is exactly <paramref name="width"/>
+    /// (colour escapes are ignored in the count). Never truncates.</summary>
+    private static string PadVisibleToWidth(string s, int width)
+    {
+        int pad = width - VisibleWidth(s);
+        return pad <= 0 ? s : s + new string(' ', pad);
+    }
+
+    /// <summary>Pressure colour for a 0-100 load value: default (no code) ≤50, yellow 51-75,
+    /// orange 76-90, red 91-100. Values outside 0-100 clamp to the nearest band.</summary>
+    private static string BandColor(double pct) =>
+        pct <= 50 ? CDefault : pct <= 75 ? CYellow : pct <= 90 ? COrange : CRed;
 
     /// <summary>A percentage cell (e.g. "42%") padded left to <paramref name="width"/>, coloured by
-    /// its own value when <paramref name="useColor"/>. The padding sits outside the colour so column
-    /// alignment is unaffected and the cell-diff sees blank cells as uncoloured.</summary>
+    /// its own value when <paramref name="useColor"/>. The padding is applied to the VISIBLE text and
+    /// sits outside the colour span, so column alignment is unaffected by the escape codes.</summary>
     private static string ColorPctL(int v, int width, bool useColor)
     {
         var text = Pct(v);
         if (!useColor || v < 0) return text.PadLeft(width);
-        return BandColor(v) + text.PadLeft(width) + CReset;
+        // Pad the visible field first, then wrap only the coloured value (pad stays default fg).
+        var pad = new string(' ', Math.Max(0, width - text.Length));
+        return pad + BandColor(v) + text + CReset;
     }
 
-    /// <summary>Temperature cell ("30°C") coloured by its own °C value on the 0-100 pressure scale.</summary>
-    private static string ColorTemp(int v, bool useColor)
+    /// <summary>Temperature cell ("30°C") right-aligned to <paramref name="width"/>, coloured by its
+    /// own °C value on the 0-100 pressure scale.</summary>
+    private static string ColorTemp(int v, int width, bool useColor)
     {
         var text = TempVal(v);
-        return ColorBy(text, v, useColor);
+        if (!useColor || v < 0) return text.PadLeft(width);
+        var pad = new string(' ', Math.Max(0, width - text.Length));
+        return pad + BandColor(v) + text + CReset;
     }
 
     /// <summary>Percentage: "34%" or N/A for negative sentinel.</summary>
@@ -209,17 +247,19 @@ public static class SmiFormatter
     /// <summary>
     /// VRAM memory: "96% 23784/24576MB" — the used share of this card's framebuffer plus the
     /// actual used / total in whole MB. When useColor, the leading percentage and the used figure
-    /// are coloured by pressure; the "/totalMB" denominator stays plain. 0 total renders as N/A.
+    /// are coloured by pressure; the "/totalMB" denominator stays plain. Right-aligned to the
+    /// VISIBLE <paramref name="width"/> (colour codes cost no columns). 0 total renders as N/A.
     /// </summary>
-    private static string VramMemory(long usedBytes, long totalBytes, bool useColor)
+    private static string VramMemory(long usedBytes, long totalBytes, int width, bool useColor)
     {
-        if (totalBytes <= 0) return "N/A";
+        if (totalBytes <= 0) return PadVisibleToWidth("N/A", width);
         int pct = (int)Math.Round(usedBytes * 100.0 / totalBytes);
         var used = Mb(usedBytes);
         var total = Mb(totalBytes);
-        if (!useColor) return $"{pct}% {used}/{total}MB";
-        // Colour the "NN% used" pressure portion; leave "/totalMB" uncoloured.
-        return BandColor(pct) + $"{pct}% {used}" + CReset + $"/{total}MB";
+        if (!useColor) return $"{pct}% {used}/{total}MB".PadLeft(width);
+        // Colour the "NN% used" pressure portion; leave "/totalMB" uncoloured. Pad to visible width.
+        var pad = new string(' ', Math.Max(0, width - VisibleWidth($"{pct}% {used}/{total}MB")));
+        return pad + BandColor(pct) + $"{pct}% {used}" + CReset + $"/{total}MB";
     }
 
     /// <summary>Bytes → MB (integer). Invariant culture so no thousands/comma separator is ever emitted.</summary>
@@ -229,32 +269,36 @@ public static class SmiFormatter
     /// System RAM: "63% 41/64GB" — the used share of physical memory plus the actual used / total
     /// values in whole GB (GiB, 1024³ rounded — the same numbers Task Manager shows). When useColor,
     /// the leading percentage and the used figure are coloured by pressure; the "/totalGB" stays
-    /// plain. A non-positive total (OS read failed) renders N/A; never divides by zero.
+    /// plain. Right-aligned to the VISIBLE <paramref name="width"/>. A non-positive total (OS read
+    /// failed) renders N/A; never divides by zero.
     /// </summary>
-    private static string SysRam(long usedBytes, long totalBytes, bool useColor)
+    private static string SysRam(long usedBytes, long totalBytes, int width, bool useColor)
     {
-        if (totalBytes <= 0) return "N/A";
+        if (totalBytes <= 0) return PadVisibleToWidth("N/A", width);
         int pct = (int)Math.Round(usedBytes * 100.0 / totalBytes);
         var used = Gb(usedBytes);
         var total = Gb(totalBytes);
-        if (!useColor) return $"{pct}% {used}/{total}GB";
-        return BandColor(pct) + $"{pct}% {used}" + CReset + $"/{total}GB";
+        if (!useColor) return $"{pct}% {used}/{total}GB".PadLeft(width);
+        var pad = new string(' ', Math.Max(0, width - VisibleWidth($"{pct}% {used}/{total}GB")));
+        return pad + BandColor(pct) + $"{pct}% {used}" + CReset + $"/{total}GB";
     }
 
     /// <summary>
     /// Committed memory: "98% 188/191GB" — the commit charge (what has been promised, physical +
     /// paged) as a share of the commit limit (RAM + page file), plus both figures in whole GB. Same
     /// colouring rule as <see cref="SysRam"/>: percentage and used are coloured, the limit is plain.
-    /// A non-positive limit renders N/A; never divides by zero.
+    /// Right-aligned to the VISIBLE <paramref name="width"/>. A non-positive limit renders N/A;
+    /// never divides by zero.
     /// </summary>
-    private static string Commit(long committedBytes, long commitLimitBytes, bool useColor)
+    private static string Commit(long committedBytes, long commitLimitBytes, int width, bool useColor)
     {
-        if (commitLimitBytes <= 0) return "N/A";
+        if (commitLimitBytes <= 0) return PadVisibleToWidth("N/A", width);
         int pct = (int)Math.Round(committedBytes * 100.0 / commitLimitBytes);
         var used = Gb(committedBytes);
         var limit = Gb(commitLimitBytes);
-        if (!useColor) return $"{pct}% {used}/{limit}GB";
-        return BandColor(pct) + $"{pct}% {used}" + CReset + $"/{limit}GB";
+        if (!useColor) return $"{pct}% {used}/{limit}GB".PadLeft(width);
+        var pad = new string(' ', Math.Max(0, width - VisibleWidth($"{pct}% {used}/{limit}GB")));
+        return pad + BandColor(pct) + $"{pct}% {used}" + CReset + $"/{limit}GB";
     }
 
     /// <summary>

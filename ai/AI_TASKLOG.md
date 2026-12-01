@@ -5,6 +5,7 @@
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
 | 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 10/10 | 25m | none |
+| 02-12-2026 03:29:29 | [T52: Remove Overview tab (charts = main content) + fix CLI color-width alignment + true default white](#task-t52-remove-overview-tab-charts--main-content--fix-cli-color-width-alignment--true-default-white) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 0/5 | 0m | none |
 | 23-11-2026 13:05:27 | [T49: CLI — Mem Clock column was one char too wide (drop the extra padding space)](#task-t49-cli--mem-clock-column-was-one-char-too-wide-drop-the-extra-padding-space) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 3m | none |
 | 23-11-2026 12:51:05 | [T48: CLI — widen the Mem Clock column so a clock above 10000 MHz fits (`10501MHz`)](#task-t48-cli--widen-the-mem-clock-column-so-a-clock-above-10000-mhz-fits-10501mhz) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 6m | none |
 | 22-11-2026 23:35:37 | [T46: Match the GUI update-check schedule in the CLI (startup + hourly, was 10 min)](#task-t46-match-the-gui-update-check-schedule-in-the-cli-startup--hourly-was-10-min) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 3/3 | 4m | none |
@@ -41,6 +42,53 @@
 > 30 completed task(s) - [View completed tasks](#completed-tasks)
 
 ---
+---
+
+## Task T52: Remove Overview tab (charts = main content) + fix CLI color-width alignment + true default white
+
+- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Type**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
+- **Created**: 02-12-2026 03:29:29
+- **Last Updated**: 02-12-2026 03:29:29
+- **Time Spent**: 5m
+- **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color) (follow-up to T51, same PR #26)
+- **Commit(s)**: pending
+- **Blockers**: none
+- **Findings & Notes**:
+  - Three user follow-ups on T51: (1) GUI — drop the Overview tab and make the Charts content the window's main body (no tabs; reclaim ~34 px of vertical space); (2) CLI white must be the console DEFAULT foreground (T51 used bright `97m`); (3) CLI column widths broke in a real terminal because `PadL/PadRight` counted ANSI escape bytes as visible → under-padded colored cells shifted columns.
+  - **Width fix**: added SGR-aware `VisibleWidth` + `PadVisibleToWidth`; `VramMemory`/`SysRam`/`Commit` now take a `width` and pad to VISIBLE width internally (partial colouring `% used` coloured, `/total` plain preserved); `ColorPctL`/`ColorTemp` pad the visible text then wrap only the value. Verified in Windows Terminal via screenshot: all columns aligned; ≤50 default white, 51-75 yellow, 91-100 red, totals plain.
+  - **GUI**: removed `TabControl` + `_tabs` field + `StyleTabControl`; `BuildTabs()`→`BuildChartsView()` (void) builds the charts `ScrollViewer`, placed directly in `_root` row 1. `_grid`/`BuildGrid` kept (still fed by `ApplySnapshot`) but no longer shown or measured; `OnLayoutUpdated` sizes from the charts stack only and drops the tab-strip term + margin math (`w-61`→`w-49`).
+  - **Incident**: my screenshot helper used broad `Stop-Process -Name ...` which risked closing the user's own terminals. Correction: kill ONLY the PID I launched; do not launch/kill GUI processes unprompted.
+
+### User Confirmations
+
+**Pending (awaiting user response):**
+
+- None yet.
+
+**Confirmed (user provided):**
+
+- (02-12-2026) Remove Overview tab, charts become main content, reclaim space.
+- (02-12-2026) "white" = the existing default console foreground of other fields (not bright white).
+- (02-12-2026) Compute column width from the actual visible text, ignoring color escape codes; add colors after.
+
+### Subtasks / Plan
+
+- [x] Subtask 1 — CLI `SmiFormatter`: SGR-aware `VisibleWidth`/`PadVisibleToWidth`; colored helpers pad to visible width.
+- [x] Subtask 2 — CLI `SmiFormatter`: ≤50 band → default foreground (no code); keep yellow/orange/red.
+- [x] Subtask 3 — GUI `MainWindow`: remove TabControl + Overview tab; charts ScrollViewer is the main content; drop `_tabs`/`StyleTabControl`.
+- [x] Subtask 4 — GUI `MainWindow.OnLayoutUpdated`: size from charts only, remove tab-strip chrome.
+- [ ] Subtask 5 — Build (0/0 ✅) + real-terminal screenshot verification of CLI alignment/colors (✅ for CLI; GUI screenshot pending user consent to relaunch).
+
+### Full Context Notes for AI Agents
+
+> **Purpose**: self-contained knowledge base to resume/restart without other context.
+
+- **Files that change**: `src/NvidiaMonitor.Cli/SmiFormatter.cs`, `src/NvidiaMonitor/MainWindow.cs`. Both release streams (gui + cli closures) → run `release.ps1 --merge` after merge.
+- **Width bug root cause**: `PadL(value, W)` / `.PadRight` count raw length; ANSI `\x1b[...m` codes are 0 visible columns, so colored cells under-padded and shifted every following column right (visible from the VRAM Memory column onward). Fix = measure/pad on visible text.
+- **GUI layout after change**: `_root` rows = headerRow(0) / `_chartsScroll`(1, star) / `_statusText`(2). No `TabControl`. `_grid` still built+fed but not in the visual tree; excluded from `MeasureFit`.
+- **Terminal-safety rule (user)**: when launching apps for verification, capture `$proc.Id` and kill ONLY that PID. Never `Stop-Process -Name <app>` broadly — it closes the user's own windows.
+
 ---
 
 ## Task T51: Committed-memory chart+column, VRAM Memory % column, System RAM rename, pressure coloring

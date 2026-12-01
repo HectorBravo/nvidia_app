@@ -56,9 +56,8 @@ public class MainWindow : Window
     private static readonly Brush SysRamBlueBrush =
         new SolidColorBrush((Color)ColorConverter.ConvertFromString("#58a6ff"));
 
-    // ── tab control + per-tab widgets ──────────────────────────
-    private readonly TabControl _tabs;
-    // Assigned inside BuildTabs(), which the constructor calls before any use.
+    // ── charts body (no tab control since T52) ───────────────────
+    // Assigned inside BuildChartsView(), which the constructor calls before any use.
     private System.Windows.Controls.ScrollViewer _chartsScroll = null!;
     private readonly System.Collections.Generic.List<MetricChart> _charts = new();
     private readonly System.Collections.Generic.List<ChartSpec> _specs = new();
@@ -149,8 +148,11 @@ public class MainWindow : Window
             Margin = new Thickness(16, 12, 16, 8),
         };
 
+        // The Overview grid and tab strip were removed (T52): the Charts content is now the
+        // window's main body directly. _grid is still built + fed so ApplySnapshot stays valid,
+        // but it is no longer placed in the visual tree or measured for window sizing.
         _grid = BuildGrid();
-        _tabs = BuildTabs();
+        BuildChartsView();
 
         _statusText = new TextBlock
         {
@@ -185,10 +187,10 @@ public class MainWindow : Window
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(headerRow, 0);
-        Grid.SetRow(_tabs, 1);
+        Grid.SetRow(_chartsScroll, 1);
         Grid.SetRow(_statusText, 2);
         _root.Children.Add(headerRow);
-        _root.Children.Add(_tabs);
+        _root.Children.Add(_chartsScroll);
         _root.Children.Add(_statusText);
 
         Content = _rootBorder = new Border { Background = Theme.Bg, Child = _root };
@@ -903,21 +905,10 @@ public class MainWindow : Window
         // percentage denominator is the commit limit instead of physical total.
         bool Committed = false);
 
-    /// <summary>Builds the 2-tab control (Overview / Charts); Charts is the default tab.</summary>
-    private TabControl BuildTabs()
+    /// <summary>Builds the charts body (a scrolling stack of MetricChart cards). Since T52 this is
+    /// the window's main content directly — there is no tab control and no Overview tab.</summary>
+    private void BuildChartsView()
     {
-        var tabs = new TabControl
-        {
-            Background = Theme.Bg,
-            BorderBrush = Theme.Border,
-            BorderThickness = new Thickness(0),
-            Margin = new Thickness(8, 0, 8, 0),
-        };
-        StyleTabControl(tabs);
-
-        // ── Overview ────────────────────────────────────────────
-        var overview = new TabItem { Header = "Overview", Content = _grid };
-
         // ── Charts ──────────────────────────────────────────────
         var stack = new StackPanel { Margin = new Thickness(12, 8, 12, 8) };
         // System RAM heads the stack. It is NOT tied to any GPU: it plots the OS-wide physical
@@ -1032,38 +1023,6 @@ public class MainWindow : Window
         // Drag-and-drop reorder is handled on each chart panel itself (a panel is a drop target).
         _chartsScroll.SizeChanged += (_, __) => _chartCtl.SetViewportWidth(Math.Max(0, _chartsScroll.ViewportWidth));
         _chartCtl.SetViewportWidth(Math.Max(0, _chartsScroll.ViewportWidth));
-        var chartsTab = new TabItem { Header = "Charts", Content = _chartsScroll };
-
-        tabs.Items.Add(overview);
-        tabs.Items.Add(chartsTab);
-        // Default to the Charts tab on startup (Overview is index 0, Charts is 1).
-        tabs.SelectedIndex = 1;
-
-        return tabs;
-    }
-
-    /// <summary>
-    /// Applies the dark theme to the tab headers. Unselected headers use the muted
-    /// colour; the selected header lights up with the NVIDIA-green accent (matching
-    /// the chart aesthetic) via a trigger.
-    /// </summary>
-    private static void StyleTabControl(TabControl tabs)
-    {
-        var headerStyle = new Style(typeof(TabItem));
-        headerStyle.Setters.Add(new Setter(TabItem.ForegroundProperty, Theme.Muted));
-        headerStyle.Setters.Add(new Setter(TabItem.FontFamilyProperty, Theme.Mono));
-        headerStyle.Setters.Add(new Setter(TabItem.FontSizeProperty, 12.0));
-        headerStyle.Setters.Add(new Setter(TabItem.PaddingProperty, new Thickness(12, 6, 12, 6)));
-
-        var selected = new Trigger
-        {
-            Property = TabItem.IsSelectedProperty,
-            Value = true,
-        };
-        selected.Setters.Add(new Setter(TabItem.ForegroundProperty, Theme.Accent));
-        headerStyle.Triggers.Add(selected);
-
-        tabs.ItemContainerStyle = headerStyle;
     }
 
     // ── one-shot fit-to-content startup sizing ─────────────────────
@@ -1089,37 +1048,28 @@ public class MainWindow : Window
 
         var work = SystemParameters.WorkArea;
 
+        // Size from the charts stack only (the Overview grid is no longer shown).
         double contentW = 0, contentH = 0;
-        MeasureFit(_grid, ref contentW, ref contentH);
         if (_chartsScroll.Content is FrameworkElement chartsStack)
             MeasureFit(chartsStack, ref contentW, ref contentH);
         double w = Math.Clamp(Math.Max(contentW, 900), 720, work.Width - 16);
 
-        // Re-measure at the realised content width (window width minus the tab margins and
-        // the charts viewer's always-reserved 13 px vertical bar) so wrapped header rows
-        // are counted at their true height.
+        // Re-measure at the realised content width (window width minus the stack's 12 px side
+        // margins and the charts viewer's always-reserved 13 px vertical bar) so wrapped header
+        // rows are counted at their true height.
         double contentH2 = 0;
         if (_chartsScroll.Content is FrameworkElement cs)
         {
-            cs.Measure(new Size(Math.Max(400, w - 61), double.PositiveInfinity));
+            cs.Measure(new Size(Math.Max(400, w - 49), double.PositiveInfinity));
             contentH2 = cs.DesiredSize.Height;
         }
 
-        // The real tab-strip height comes from the TabControl template part, not
-        // from item containers (the non-selected ones report a collapsed height).
-        double strip = 34; // fallback tab-strip height
-        if (_tabs.Template is ControlTemplate tpl &&
-            tpl.FindName("PART_HeaderPanel", _tabs) is FrameworkElement hp && hp.ActualHeight > 0)
-        {
-            strip = hp.ActualHeight;
-        }
-
-        // Fixed chrome: window border/frame + title bar + tab strip + header row
-        // (taller of the left header / right device list) + status row + slack.
+        // Fixed chrome: window border/frame + title bar + header row (taller of the left header /
+        // right device list) + status row + slack. There is no tab strip any more (T52), which
+        // reclaims ~34 px of vertical space.
         double chrome = SystemParameters.WindowResizeBorderThickness.Top
             + SystemParameters.WindowResizeBorderThickness.Bottom
             + SystemParameters.WindowCaptionHeight
-            + strip
             + Math.Max(_header.ActualHeight, _devices.ActualHeight)
             + _statusText.ActualHeight
             + 20;
