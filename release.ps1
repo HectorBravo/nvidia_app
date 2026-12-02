@@ -296,10 +296,32 @@ foreach ($stream in $releaseApps) {
         Set-Content -LiteralPath $notesFile -Value $footer -Encoding utf8
     }
 
+    # Independent per-stream release: never claim GitHub's single global "Latest" badge
+    # (a gui and a cli release cannot both be "Latest"). The two update-checkers already
+    # resolve their own newest by tag prefix (gui/ vs cli/), so the streams never mix; we
+    # additionally try to tag each release with a per-stream GitHub Release Channel
+    # (gui / cli) so the web UI shows an independent "latest" per stream. Channel support
+    # is best-effort: if the account/repo doesn't have release channels, we warn and keep
+    # the release, which is already stream-independent via its tag + the client filter.
     gh release create $tag $tmpZip `
         --title "$($app.name) - built $dateDisp" `
-        --notes-file $notesFile
+        --notes-file $notesFile `
+        --latest=false
     if ($LASTEXITCODE -ne 0) { Write-Host "RELEASE FAILED for $tag" -ForegroundColor Red; exit 1 }
+
+    # Best-effort: assign this release to its stream's channel (gui / cli).
+    $prevEa3 = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $relId = (gh release view $tag --json id -q .id) 2>$null
+    if ($relId) {
+        gh api -X PATCH "repos/HectorBravo/nvidia_app/releases/$relId" -f channel=$stream 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "      -> assigned '$stream' release channel" -ForegroundColor Green
+        } else {
+            Write-Host "      (channel '$stream' not applied: GitHub release channels not available for this repo)" -ForegroundColor Yellow
+        }
+    }
+    $ErrorActionPreference = $prevEa3
 
     Remove-Item -LiteralPath $notesFile -ErrorAction Ignore
 

@@ -4,6 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
+| 02-12-2026 06:53:24 | [T54: GUI window-placement memory (multi-monitor) + GUI update tag-compare fix + independent gui/cli GitHub release channels](#task-t54-gui-window-placement-memory-multi-monitor--gui-update-tag-compare-fix--independent-juicli-github-release-channels) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 6/8 | 30m | none |
 | 02-12-2026 05:57:54 | [T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)](#task-t53-register-the-nvidiamonitor-gui-with-the-windows-restart-manager-auto-relaunch-after-reboot) | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">feat</span> | 5/6 | 15m | none |
 | 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 10/10 | 25m | none |
 | 02-12-2026 03:29:29 | [T52: Remove Overview tab (charts = main content) + fix CLI color-width alignment + true default white](#task-t52-remove-overview-tab-charts--main-content--fix-cli-color-width-alignment--true-default-white) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 15/15 | 150m | none |
@@ -43,6 +44,51 @@
 > 31 completed task(s) - [View completed tasks](#completed-tasks)
 
 ---
+---
+
+## Task T54: GUI window-placement memory (multi-monitor) + GUI update tag-compare fix + independent gui/cli GitHub release channels
+
+- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Type**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span>
+- **Created**: 02-12-2026 06:53:24
+- **Last Updated**: 02-12-2026 06:53:24
+- **Time Spent**: 30m
+- **Branch**: `feat/ai-window-placement-and-release-channels`
+- **Commit(s)**: pending
+- **Blockers**: none
+- **Findings & Notes**:
+  - GUI always opened **centred on the primary monitor** — two causes: `WindowStartupLocation=CenterScreen` and, decisively, the one-shot fit-to-content pass in `MainWindow.OnLayoutUpdated` which recomputed `Left/Top` from `SystemParameters.WorkArea` (**primary-only**) on every launch. No position was ever persisted.
+  - Fix = persist placement (`%LOCALAPPDATA%\NvidiaMonitor\settings.json`), restore in `Manual` mode when the saved rect still intersects a connected monitor (skip auto-fit/re-centre), else first-run centre on the **cursor's monitor**. New files `MonitorInfo.cs` (P/Invoke) + `WindowPlacement.cs` (JSON store). Save on `LocationChanged`/`SizeChanged` (debounced 600 ms) and on `Closed`.
+  - GUI "update available" notification was unreliable: switched the GUI check to compare the **compile-time tag** (`gui/yyyyMMdd_HHmm`) against the newest `gui/` release tag (mirrors the CLI), so any locally-rebuilt binary nags. Falls back to zip-name compare.
+  - Independence: BOTH update-checkers already filter by tag prefix (`gui/` in `src/NvidiaMonitor/UpdateService.cs`, `cli/` in `src/NvidiaMonitor.Cli/UpdateService.cs`) and never use `/releases/latest`, so streams already never mix. Added per-stream **GitHub Release Channels** + `--latest=false` in `release.ps1` (best-effort) so the web UI also shows an independent "latest" per stream.
+
+### Subtasks / Plan
+- [x] Subtask 1 — MonitorInfo.cs (P/Invoke: system scale, rect-on-monitor, cursor work area)
+- [x] Subtask 2 — WindowPlacement.cs (JSON store under %LOCALAPPDATA%\NvidiaMonitor)
+- [x] Subtask 3 — MainWindow restore/skip-autofit/cursor-centre/save wiring
+- [x] Subtask 4 — runtime verify (build 0/0; restore RESTORE_OK 0,0; screenshot render)
+- [x] Subtask 5 — GUI UpdateService tag-compare fix
+- [x] Subtask 6 — release.ps1 per-stream channels + `--latest=false`
+- [ ] Subtask 7 — create gui release (channels) via release.ps1 + backfill cli channel
+- [ ] Subtask 8 — merge to main + final task-log update
+
+### Full Context Notes for AI Agents
+> Self-contained recovery. Repo: HectorBravo/nvidia_app (`main` @ 70b2fd5 at task start). Windows, PowerShell, .NET 8, non-admin.
+>
+> **Files (all in `src/NvidiaMonitor/` unless noted):**
+> - `MonitorInfo.cs` (new): `internal static class` P/Invoke — `Scale()` (GetDpiForSystem/96, uniform; assumes System-DPI-aware process), `RectOnSomeMonitor(left,top,w,h)` (MonitorFromRect MONITOR_DEFAULTTONULL, DIP→px), `TryGetCursorWorkAreaDips(out l,t,w,h)` (GetCursorPos→MonitorFromPoint TONEAREST→GetMonitorInfo rcWork). All try/catch, fail-open. No WinForms dep.
+> - `WindowPlacement.cs` (new): props Left/Top/Width/Height/Maximized; `Load()`→null on missing/invalid (`Width<=0`); `Save()`→`%LOCALAPPDATA%\NvidiaMonitor\settings.json` (System.Text.Json, indented); both never throw.
+> - `MainWindow.cs`: fields `_placementRestored/_savedPlacement/_savePlacementTimer/_suppressSave`. Ctor: loads placement; if `RectOnSomeMonitor` true → `Manual` + set L/T/W/H (+Maximized), `_placementRestored=true`; else `CenterScreen`. Wires `LocationChanged`/`SizeChanged`→`ScheduleSavePlacement()`. `OnClosed` calls `SavePlacementNow()` first. `OnLayoutUpdated`: `if(_placementRestored) return;` early; first-run centre uses cursor work area (clamped) with `_suppressSave` around Left/Top set. Methods `ScheduleSavePlacement` (DispatcherTimer 600ms), `OnSavePlacementTick`, `SavePlacementNow` (uses RestoreBounds when Maximized).
+> - `src/NvidiaMonitor/UpdateService.cs`: `BuildTag="gui/"+BuildStamp.ToString("yyyyMMdd_HHmm")`; `IsNewerRelease(newestTag,newestZipName)` → `newestTag!=BuildTag` (else zip fallback); asset picked by `ZipPrefix="NvidiaMonitor-"`. CheckAsync lists `/releases?per_page=100`, filters `tag_name` StartsWith `gui/`, newest by published_at.
+> - `src/NvidiaMonitor.Cli/UpdateService.cs`: SAME shape for `cli/` (unchanged this task; confirms stream independence).
+> - `release.ps1`: after `gh release create ... --latest=false`, best-effort `gh api -X PATCH repos/HectorBravo/nvidia_app/releases/$relId -f channel=$stream`. `$relId=(gh release view $tag --json id -q .id)`. Runs only changed apps in `--merge <base> <head>` mode; guard aborts if NvidiaMonitor.exe running; stamps binaries w/ release time; embeds `releaseinfo.txt`.
+>
+> **Git flow:** AI identity via env only (`GIT_AUTHOR_NAME=AI_bot GIT_COMMITTER_NAME=AI_bot`); never touch `git config`; email = hbravo@cuic.net. Dedicated `docs(ai):` log commit first, then code commits, push AI branch `-u`, merge to main, run release.ps1, final log commit on main, then DELETE the AI branch (user asked; skip the FF-repush sync).
+>
+> **Verification already done:** build 0 warnings/0 errors; live launch test moved window to (250,180), settings.json written, relaunch restored to (250,180) RESTORE_DELTA=0,0 (had to delete `%TEMP%\NvidiaMonitor.lock` between launches — guard treats mtime<6s as alive); screenshot rendered 3 GPUs.
+>
+> **Next:** commit → merge → `release.ps1 --merge 70b2fd5 <newmain>` (gui only) → optionally `gh api PATCH` the newest cli release onto `cli` channel → final log.
+
 ---
 
 ## Task T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)
