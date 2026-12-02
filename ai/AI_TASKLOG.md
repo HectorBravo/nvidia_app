@@ -49,8 +49,8 @@
 - **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
 - **Type**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
 - **Created**: 02-12-2026 03:29:29
-- **Last Updated**: 02-12-2026 04:10:00
-- **Time Spent**: 65m
+- **Last Updated**: 02-12-2026 04:20:00
+- **Time Spent**: 75m
 - **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color) (follow-up to T51, same PR #26)
 - **Commit(s)**: pending
 - **Blockers**: none
@@ -85,6 +85,7 @@
 - [x] Subtask 6 — `FlickerFree.DrawCells`: replace run-based diff with whole-row repaint (fixes watch-mode overlap + leaked `[7m`/`[0m` under load); remove dead `FlushRun`/`ReadCell`; verified byte-level via throwaway harness.
 - [x] Subtask 7 — **REAL root cause** of the persistent garbling: every colored helper (`ColorPctL`/`ColorTemp`/`VramMemory`/`SysRam`/`Commit`) appended `CReset` unconditionally, so the ≤50 default band emitted an **orphan `\x1b[0m`** with no preceding colour → terminals echo stray fragments + corrupt cell alignment. Fix: emit code+reset ONLY when `BandColor(...)` is non-empty; default band is now byte-clean. Verified via in-process harness feeding real `SmiFormatter.Format(useColor:true)` through `FlickerFree.DrawCells`: LEAKS=0, all columns aligned, ≤50 cells carry zero escape bytes.
 - [x] Subtask 8 — VRAM Memory column: right-align the "used" figure to a fixed 5-digit field (`VramDigits=5`, `Mb(used).PadLeft(VramDigits)`) so the percentage lands in the same position whether a card reports `4331` or `23590` MB used (the 4070 row no longer shifts right). Also made the header single-line "VRAM Memory" (row 1 only; Mem/Clock still split). Verified via `--print`: `96% 23590/...`, `98% 23980/...`, `36%  4413/...` all aligned; header shows "VRAM Memory" on one line.
+- [x] Subtask 9 — New pressure bands: split the single `BandColor` into `PctColor` (0-35 white, 36-60 yellow, 61-85 orange, 86-100 red) used by `ColorPctL`/`VramMemory`/`SysRam`/`Commit`, and `TempColor` (0-42 white, 43-55 yellow, 56-70 orange, 71-110 red) used by `ColorTemp`. Verified via reflection harness at every boundary — all thresholds exact.
 
 ### Full Context Notes for AI Agents
 

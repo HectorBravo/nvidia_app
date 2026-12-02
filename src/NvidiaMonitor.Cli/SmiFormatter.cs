@@ -197,10 +197,16 @@ public static class SmiFormatter
         return pad <= 0 ? s : s + new string(' ', pad);
     }
 
-    /// <summary>Pressure colour for a 0-100 load value: default (no code) ≤50, yellow 51-75,
-    /// orange 76-90, red 91-100. Values outside 0-100 clamp to the nearest band.</summary>
-    private static string BandColor(double pct) =>
-        pct <= 50 ? CDefault : pct <= 75 ? CYellow : pct <= 90 ? COrange : CRed;
+    /// <summary>Pressure colour for a percentage/load value (utilisation %, memory used share):
+    /// default (no code) 0-35, yellow 36-60, orange 61-85, red 86-100. Values outside the range
+    /// clamp to the nearest band.</summary>
+    private static string PctColor(double pct) =>
+        pct <= 35 ? CDefault : pct <= 60 ? CYellow : pct <= 85 ? COrange : CRed;
+
+    /// <summary>Pressure colour for a GPU temperature in °C: default (no code) 0-42, yellow 43-55,
+    /// orange 56-70, red 71-110. Values outside the range clamp to the nearest band.</summary>
+    private static string TempColor(double c) =>
+        c <= 42 ? CDefault : c <= 55 ? CYellow : c <= 70 ? COrange : CRed;
 
     /// <summary>A percentage cell (e.g. "42%") padded left to <paramref name="width"/>, coloured by
     /// its own value when <paramref name="useColor"/>. The padding is applied to the VISIBLE text and
@@ -210,21 +216,22 @@ public static class SmiFormatter
         var text = Pct(v);
         if (!useColor || v < 0) return text.PadLeft(width);
         // Pad the visible field first, then wrap only the coloured value (pad stays default fg).
-        // Only emit an SGR + reset when the band actually has a colour — the ≤50 band is the
+        // Only emit an SGR + reset when the band actually has a colour — the low band is the
         // console default and must stay byte-clean (no orphan "\x1b[0m" that terminals echo).
         var pad = new string(' ', Math.Max(0, width - text.Length));
-        var code = BandColor(v);
+        var code = PctColor(v);
         return code.Length == 0 ? pad + text : pad + code + text + CReset;
     }
 
     /// <summary>Temperature cell ("30°C") right-aligned to <paramref name="width"/>, coloured by its
-    /// own °C value on the 0-100 pressure scale.</summary>
+    /// own °C value on the temperature pressure scale (0-42 white, 43-55 yellow, 56-70 orange,
+    /// 71-110 red).</summary>
     private static string ColorTemp(int v, int width, bool useColor)
     {
         var text = TempVal(v);
         if (!useColor || v < 0) return text.PadLeft(width);
         var pad = new string(' ', Math.Max(0, width - text.Length));
-        var code = BandColor(v);
+        var code = TempColor(v);
         return code.Length == 0 ? pad + text : pad + code + text + CReset;
     }
 
@@ -266,7 +273,7 @@ public static class SmiFormatter
         if (!useColor) return $"{pct}% {used}/{total}MB".PadLeft(width);
         // Colour the "NN% used" pressure portion; leave "/totalMB" uncoloured. Pad to visible width.
         var pad = new string(' ', Math.Max(0, width - VisibleWidth($"{pct}% {used}/{total}MB")));
-        var code = BandColor(pct);
+        var code = PctColor(pct);
         return code.Length == 0 ? pad + $"{pct}% {used}" + $"/{total}MB" : pad + code + $"{pct}% {used}" + CReset + $"/{total}MB";
     }
 
@@ -288,7 +295,7 @@ public static class SmiFormatter
         var total = Gb(totalBytes);
         if (!useColor) return $"{pct}% {used}/{total}GB".PadLeft(width);
         var pad = new string(' ', Math.Max(0, width - VisibleWidth($"{pct}% {used}/{total}GB")));
-        var code = BandColor(pct);
+        var code = PctColor(pct);
         return code.Length == 0 ? pad + $"{pct}% {used}" + $"/{total}GB" : pad + code + $"{pct}% {used}" + CReset + $"/{total}GB";
     }
 
@@ -307,7 +314,7 @@ public static class SmiFormatter
         var limit = Gb(commitLimitBytes);
         if (!useColor) return $"{pct}% {used}/{limit}GB".PadLeft(width);
         var pad = new string(' ', Math.Max(0, width - VisibleWidth($"{pct}% {used}/{limit}GB")));
-        var code = BandColor(pct);
+        var code = PctColor(pct);
         return code.Length == 0 ? pad + $"{pct}% {used}" + $"/{limit}GB" : pad + code + $"{pct}% {used}" + CReset + $"/{limit}GB";
     }
 
