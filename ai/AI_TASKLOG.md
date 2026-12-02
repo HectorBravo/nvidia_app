@@ -4,7 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
-| 03-12-2026 01:04:06 | [T55: CLI — repaint the whole --watch feed on console resize](#task-t55-cli--repaint-the-whole--watch-feed-on-console-resize) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/5 | 10m | none |
+| 03-12-2026 01:04:06 | [T55: CLI — repaint the whole --watch feed on console resize](#task-t55-cli--repaint-the-whole--watch-feed-on-console-resize) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 15m | none |
 | 02-12-2026 06:53:24 | [T54: GUI window-placement memory (multi-monitor) + GUI update tag-compare fix + independent gui/cli GitHub release channels](#task-t54-gui-window-placement-memory-multi-monitor--gui-update-tag-compare-fix--independent-juicli-github-release-channels) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 8/8 | 40m | none |
 | 02-12-2026 05:57:54 | [T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)](#task-t53-register-the-nvidiamonitor-gui-with-the-windows-restart-manager-auto-relaunch-after-reboot) | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">feat</span> | 5/6 | 15m | none |
 | 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 10/10 | 25m | none |
@@ -49,13 +49,13 @@
 
 ## Task T55: CLI — repaint the whole --watch feed on console resize
 
-- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Status**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span>
 - **Type**: <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
 - **Created**: 03-12-2026 01:04:06
-- **Last Updated**: 03-12-2026 01:04:06
-- **Time Spent**: 10m
-- **Branch**: `fix/ai-cli-repaint-on-resize`
-- **Commit(s)**: pending
+- **Last Updated**: 03-12-2026 01:05:35
+- **Time Spent**: 15m
+- **Branch**: `fix/ai-cli-repaint-on-resize` (merged into main 6291f2b, then deleted)
+- **Commit(s)**: [8cecf34](https://github.com/HectorBravo/nvidia_app/commit/8cecf34) (docs), [5297e34](https://github.com/HectorBravo/nvidia_app/commit/5297e34) (fix), merge [6291f2b](https://github.com/HectorBravo/nvidia_app/commit/6291f2b)
 - **Blockers**: none
 - **Findings & Notes**:
   - Symptom: resizing the terminal during `--watch` garbled the feed / left stale cells.
@@ -67,7 +67,7 @@
 - [x] Subtask 2 — `Reset()` clears the geometry cache
 - [x] Subtask 3 — build clean + `--print` smoke; publish to `bin/NvidiaMonitorCli` for the live test
 - [x] Subtask 4 — user confirmed `--watch` repaints cleanly on resize (works as expected)
-- [ ] Subtask 5 — merge to main + `cli/` release + final task-log update
+- [x] Subtask 5 — merged to main (6291f2b) + pushed; cli release cli/20261203_0105 (Rule-6 body); final task-log update; AI branch deleted
 
 ### Full Context Notes for AI Agents
 > Repo HectorBravo/nvidia_app (`main` @ 3b18154 at task start). Windows, PowerShell, .NET 8, non-admin. `bin/` git-ignored.
