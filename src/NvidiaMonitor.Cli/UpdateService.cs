@@ -158,6 +158,33 @@ public sealed class UpdateService
     public sealed record UpdateInfo(DateTime PublishedAtUtc, string DownloadUrl, string ReleaseUrl, string Tag, string ZipName);
 
     /// <summary>
+    /// The folder this build physically lives in — the directory <c>--update</c> overwrites
+    /// in place. Prefer the executing assembly's location; fall back to the process exe path,
+    /// then the current working directory. This is the single source of truth shared by the
+    /// "which folder" message and the swap helper's target, so what we SHOW is exactly what
+    /// the helper WRITES.
+    /// </summary>
+    public static string InstallDirectory
+    {
+        get
+        {
+            try
+            {
+                var d = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
+                if (!string.IsNullOrEmpty(d)) return d;
+            }
+            catch { }
+            try
+            {
+                var d = Path.GetDirectoryName(Environment.ProcessPath);
+                if (!string.IsNullOrEmpty(d)) return d;
+            }
+            catch { }
+            return Directory.GetCurrentDirectory();
+        }
+    }
+
+    /// <summary>
     /// Asks GitHub for the newest "cli/&lt;compile-date&gt;" release and offers it when it is
     /// newer than this build (see <see cref="IsNewerRelease"/>). Any failure (offline, rate
     /// limit, parse) returns null — the check must never disturb the user or the table.
@@ -325,7 +352,7 @@ public sealed class UpdateService
 
         // ── install the swap helper and launch it ──────────────────
         progress?.Report("Applying update…");
-        var appDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!;
+        var appDir = InstallDirectory; // same folder shown to the user; swap helper overwrites here
         var backupDir = Path.Combine(temp, $"NvidiaMonitorCli-backup-{tag}");
         var pid = Environment.ProcessId;
 
