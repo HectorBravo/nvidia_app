@@ -25,6 +25,7 @@ public static class SmiFormatter
     private const int WTemp    = 4;   // "Temp"       | "100°C"
     private const int WPower   = 8;   // "Power"      | "1000/1000W" (int watts)
     private const int WMemory  = 17;  // "VRAM"/      | "96% 23784/24576MB" ("Memory") — pct + used/total MB
+    private const int VramDigits = 5; // fixed digit field for the VRAM "used" figure so the % aligns across cards (max ~99999 MB)
     private const int WMemClk  = 8;   // "Mem" /      | "10000MHz" ("Clock") — exact fit for a clock above 10000 MHz, one space of padding for the usual 4-digit clocks
     private const int WFan     = 4;   // "Fan"        | "100%"
     private const int WSysRam  = 13;  // "System RAM" | "100% 83/128GB" (fits one line)
@@ -71,9 +72,9 @@ public static class SmiFormatter
             return sb.ToString();
         }
 
-        // Header rows. The wrapped labels put their first word on line 1 ("GPU"/"use",
-        // "Mem"/"use", "VRAM"/"Memory", "Mem"/"Clock"); every other label sits on line 2 only
-        // (blank padding above it), so line 2 carries the full header and pads the last column.
+        // Header rows. Most labels wrap onto two lines (first word on line 1, e.g. "GPU"/"use",
+        // "Mem"/"use", "Mem"/"Clock"); labels that fit one line ("VRAM Memory") sit on line 1 only.
+        // Every other label's second word is on line 2 (blank padding above single-line ones).
         sb.Append(Spaces(WIdx)).Append(Spaces(Sep));
         sb.Append(Spaces(WName)).Append(Spaces(Sep));
         sb.Append(PadL("GPU", WUtil)).Append(Spaces(Sep));
@@ -81,7 +82,7 @@ public static class SmiFormatter
         sb.Append(Spaces(WSm)).Append(Spaces(Sep));
         sb.Append(Spaces(WTemp)).Append(Spaces(Sep));
         sb.Append(Spaces(WPower)).Append(Spaces(Sep));
-        sb.Append(PadL("VRAM", WMemory)).Append(Spaces(Sep));
+        sb.Append(PadL("VRAM Memory", WMemory)).Append(Spaces(Sep));
         sb.Append(PadL("Mem", WMemClk)).Append(Spaces(Sep));
         sb.Append(Spaces(WFan)).Append(Spaces(Sep));
         sb.Append(Spaces(WSysRam)).Append(Spaces(Sep));
@@ -96,7 +97,7 @@ public static class SmiFormatter
         sb.Append(PadL("SM", WSm)).Append(Spaces(Sep));
         sb.Append(PadL("Temp", WTemp)).Append(Spaces(Sep));
         sb.Append(PadL("Power", WPower)).Append(Spaces(Sep));
-        sb.Append(PadL("Memory", WMemory)).Append(Spaces(Sep));
+        sb.Append(Spaces(WMemory)).Append(Spaces(Sep));
         sb.Append(PadL("Clock", WMemClk)).Append(Spaces(Sep));
         sb.Append(PadL("Fan", WFan)).Append(Spaces(Sep));
         sb.Append(PadL("System RAM", WSysRam)).Append(Spaces(Sep));
@@ -253,12 +254,14 @@ public static class SmiFormatter
     /// actual used / total in whole MB. When useColor, the leading percentage and the used figure
     /// are coloured by pressure; the "/totalMB" denominator stays plain. Right-aligned to the
     /// VISIBLE <paramref name="width"/> (colour codes cost no columns). 0 total renders as N/A.
+    /// The used figure is right-padded to a fixed 5-digit field so the percentage lands in the
+    /// same column whether the card reports "4331" or "23784" MB used.
     /// </summary>
     private static string VramMemory(long usedBytes, long totalBytes, int width, bool useColor)
     {
         if (totalBytes <= 0) return PadVisibleToWidth("N/A", width);
         int pct = (int)Math.Round(usedBytes * 100.0 / totalBytes);
-        var used = Mb(usedBytes);
+        var used = Mb(usedBytes).PadLeft(VramDigits); // reserve fixed digit positions for the used figure
         var total = Mb(totalBytes);
         if (!useColor) return $"{pct}% {used}/{total}MB".PadLeft(width);
         // Colour the "NN% used" pressure portion; leave "/totalMB" uncoloured. Pad to visible width.
