@@ -4,7 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
-| 02-12-2026 06:53:24 | [T54: GUI window-placement memory (multi-monitor) + GUI update tag-compare fix + independent gui/cli GitHub release channels](#task-t54-gui-window-placement-memory-multi-monitor--gui-update-tag-compare-fix--independent-juicli-github-release-channels) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 6/8 | 30m | none |
+| 02-12-2026 06:53:24 | [T54: GUI window-placement memory (multi-monitor) + GUI update tag-compare fix + independent gui/cli GitHub release channels](#task-t54-gui-window-placement-memory-multi-monitor--gui-update-tag-compare-fix--independent-juicli-github-release-channels) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 8/8 | 40m | none |
 | 02-12-2026 05:57:54 | [T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)](#task-t53-register-the-nvidiamonitor-gui-with-the-windows-restart-manager-auto-relaunch-after-reboot) | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">feat</span> | 5/6 | 15m | none |
 | 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 10/10 | 25m | none |
 | 02-12-2026 03:29:29 | [T52: Remove Overview tab (charts = main content) + fix CLI color-width alignment + true default white](#task-t52-remove-overview-tab-charts--main-content--fix-cli-color-width-alignment--true-default-white) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 15/15 | 150m | none |
@@ -48,19 +48,20 @@
 
 ## Task T54: GUI window-placement memory (multi-monitor) + GUI update tag-compare fix + independent gui/cli GitHub release channels
 
-- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Status**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span>
 - **Type**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span>
 - **Created**: 02-12-2026 06:53:24
-- **Last Updated**: 02-12-2026 06:53:24
-- **Time Spent**: 30m
-- **Branch**: `feat/ai-window-placement-and-release-channels`
-- **Commit(s)**: pending
+- **Last Updated**: 02-12-2026 06:59:03
+- **Time Spent**: 40m
+- **Branch**: `feat/ai-window-placement-and-release-channels` (merged into main 5141f11, then deleted)
+- **Commit(s)**: [69d8280](https://github.com/HectorBravo/nvidia_app/commit/69d8280) (docs), [bdc4172](https://github.com/HectorBravo/nvidia_app/commit/bdc4172) (feat), [90bba16](https://github.com/HectorBravo/nvidia_app/commit/90bba16) (chore), merge [5141f11](https://github.com/HectorBravo/nvidia_app/commit/5141f11)
 - **Blockers**: none
 - **Findings & Notes**:
   - GUI always opened **centred on the primary monitor** — two causes: `WindowStartupLocation=CenterScreen` and, decisively, the one-shot fit-to-content pass in `MainWindow.OnLayoutUpdated` which recomputed `Left/Top` from `SystemParameters.WorkArea` (**primary-only**) on every launch. No position was ever persisted.
   - Fix = persist placement (`%LOCALAPPDATA%\NvidiaMonitor\settings.json`), restore in `Manual` mode when the saved rect still intersects a connected monitor (skip auto-fit/re-centre), else first-run centre on the **cursor's monitor**. New files `MonitorInfo.cs` (P/Invoke) + `WindowPlacement.cs` (JSON store). Save on `LocationChanged`/`SizeChanged` (debounced 600 ms) and on `Closed`.
   - GUI "update available" notification was unreliable: switched the GUI check to compare the **compile-time tag** (`gui/yyyyMMdd_HHmm`) against the newest `gui/` release tag (mirrors the CLI), so any locally-rebuilt binary nags. Falls back to zip-name compare.
   - Independence: BOTH update-checkers already filter by tag prefix (`gui/` in `src/NvidiaMonitor/UpdateService.cs`, `cli/` in `src/NvidiaMonitor.Cli/UpdateService.cs`) and never use `/releases/latest`, so streams already never mix. Added per-stream **GitHub Release Channels** + `--latest=false` in `release.ps1` (best-effort) so the web UI also shows an independent "latest" per stream.
+  - **Outcome (02-12-2026 06:59)**: merged to main `5141f11`; released `gui/20261202_0657` with a changelog; cli auto-skipped (unchanged). `--latest=false` confirmed working — the new gui release did NOT take the single global "Latest" badge (still `cli/20261202_0457`). GitHub release channels are NOT enabled for this account/repo, so a true per-stream web "Latest" isn't possible today; the app-side independence (gui/ vs cli/ filters) is what actually governs auto-update and is intact. `release.ps1` keeps attempting the channel so it lights up automatically if the feature is ever enabled.
 
 ### Subtasks / Plan
 - [x] Subtask 1 — MonitorInfo.cs (P/Invoke: system scale, rect-on-monitor, cursor work area)
@@ -69,8 +70,8 @@
 - [x] Subtask 4 — runtime verify (build 0/0; restore RESTORE_OK 0,0; screenshot render)
 - [x] Subtask 5 — GUI UpdateService tag-compare fix
 - [x] Subtask 6 — release.ps1 per-stream channels + `--latest=false`
-- [ ] Subtask 7 — create gui release (channels) via release.ps1 + backfill cli channel
-- [ ] Subtask 8 — merge to main + final task-log update
+- [x] Subtask 7 — gui release gui/20261202_0657 created (with changelog); cli skipped (unchanged, per repo release rule). GitHub release channels NOT available on this repo → fallback kept (streams independent via tag filters)
+- [x] Subtask 8 — merged to main (5141f11) + pushed; final task-log update; AI branch deleted
 
 ### Full Context Notes for AI Agents
 > Self-contained recovery. Repo: HectorBravo/nvidia_app (`main` @ 70b2fd5 at task start). Windows, PowerShell, .NET 8, non-admin.
