@@ -49,8 +49,8 @@
 - **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
 - **Type**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
 - **Created**: 02-12-2026 03:29:29
-- **Last Updated**: 02-12-2026 04:35:00
-- **Time Spent**: 95m
+- **Last Updated**: 02-12-2026 04:40:00
+- **Time Spent**: 105m
 - **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color) (follow-up to T51, same PR #26)
 - **Commit(s)**: pending
 - **Blockers**: none
@@ -88,6 +88,7 @@
 - [x] Subtask 9 — New pressure bands: split the single `BandColor` into `PctColor` (0-35 white, 36-60 yellow, 61-85 orange, 86-100 red) used by `ColorPctL`/`VramMemory`/`SysRam`/`Commit`, and `TempColor` (0-42 white, 43-55 yellow, 56-70 orange, 71-110 red) used by `ColorTemp`. Verified via reflection harness at every boundary — all thresholds exact.
 - [x] Subtask 10 — Force regular console white at startup + clean exit: emit `Console.ResetColor()` + `\x1b[0m` as the first output (Program.cs, after arg validation) so a tinted terminal left by a prior process never tints our opening line; also reset residual SGR on `--print` return and inside `FlickerFree.Reset()` (watch exit). Verified raw `--print` bytes begin with `\x1b[0m` (27,91,48,109 after the Out-File BOM).
 - [x] Subtask 11 — Header/label polish: moved "VRAM Memory" to the **second** header line (row 1 blank under it; Mem/Clock still split); right-aligned the **Name** column (`PadL` for both header and `g.Name`) to match the other columns; highlighted the watch hint **"Ctrl-C to stop" in yellow** (`\x1b[93m…\x1b[0m`, same code as `CYellow`) only when colors are on, plain when redirected. Verified via raw redirected capture: header line 2 shows "VRAM Memory", Name right-aligned (`Id …Name`), Ctrl-C hint plain when redirected; yellow path matches SmiFormatter's CYellow constant.
+- [x] Subtask 12 — CLI table banner `Build:` now shows COMPILE time as a release tag, not the stale embedded release identity. Added `UpdateService.BuildTag => "cli/" + BuildStamp.ToString("yyyyMMdd_HHmm")` (BuildStamp = dll LastWriteTime, same source as the top Build line and what release.ps1 stamps). Both `SmiFormatter.Format` call sites in Program.cs now pass `BuildTag` instead of `CurrentReleaseTag`. Verified live: banner prints `cli/20261202_0435` matching the top `Build: 2026-12-02 04:35`; will equal the GitHub release tag at publish.
 
 ### Full Context Notes for AI Agents
 

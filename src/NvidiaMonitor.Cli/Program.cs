@@ -176,7 +176,7 @@ if (interval is null)
     var (commitCharge, commitLimit) = SystemMemory.ReadCommitted(); // likewise machine-wide
     // Colour only when there is a real console with VT support — never for redirected output.
     bool useColor = !Console.IsOutputRedirected && FlickerFree.TryEnableVt();
-    Console.WriteLine(SmiFormatter.Format(snap, ramUsed, ramTotal, commitCharge, commitLimit, UpdateService.CurrentReleaseTag, useColor));
+    Console.WriteLine(SmiFormatter.Format(snap, ramUsed, ramTotal, commitCharge, commitLimit, UpdateService.BuildTag, useColor));
 
     var info = await CheckOrDefaultAsync(checkTask);
     if (info is not null) PrintNotice(info);
@@ -249,7 +249,7 @@ try
             var headerLine =
                 $"NvidiaMonitor CLI --watch (every {interval.Value.ToString("0.##", CultureInfo.InvariantCulture)}s) — {stopHint}";
 
-            frame = headerLine + "\n" + SmiFormatter.Format(snap, ramUsed, ramTotal, commitCharge, commitLimit, UpdateService.CurrentReleaseTag, useColor);
+            frame = headerLine + "\n" + SmiFormatter.Format(snap, ramUsed, ramTotal, commitCharge, commitLimit, UpdateService.BuildTag, useColor);
             if (updateInfo is not null)
                 frame += "\n" + $"New version available: {updateInfo.Tag} ({updateInfo.ZipName}) — run: NvidiaMonitorCli --update";
             FlickerFree.DrawCells(frame);

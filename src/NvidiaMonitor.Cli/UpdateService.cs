@@ -128,6 +128,14 @@ public sealed class UpdateService
     }
 
     /// <summary>
+    /// The banner identity shown in the table: this build's COMPILE time rendered as a release
+    /// tag ("cli/yyyyMMdd_HHmm") — exactly the tag release.ps1 will stamp when this build is
+    /// published, so the banner always matches the GitHub release it will become (and the GUI's
+    /// compile date), even for dev builds that carry no embedded releaseinfo.txt identity.
+    /// </summary>
+    public static string BuildTag => "cli/" + BuildStamp.ToString("yyyyMMdd_HHmm");
+
+    /// <summary>
     /// The ONLY update rule: the newest published cli release ships a zip whose name
     /// differs from the zip this build was shipped in (embedded resource) → an update is
     /// available. No timestamps, no tag-format parsing.
