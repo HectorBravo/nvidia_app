@@ -129,6 +129,26 @@ public static class FlickerFree
     private static string[] _cellPrev = Array.Empty<string>();
     private static bool _cellStarted;
 
+    // Console geometry cache for resize detection (Option A). The diff paints with
+    // ABSOLUTE cursor positions and assumes the anchored coordinate system (row r ==
+    // the same physical screen line) never changes and that the screen is never wiped
+    // after the first frame. A window resize breaks both: the host reflows/scrolls the
+    // buffer (so a row no longer maps to the line we think it does) and, on a shrink,
+    // cells painted by the previously wider frame are left as ghost columns. On ANY
+    // size change we drop the retained frame, which makes DrawCells take its first-frame
+    // path — full ClearScreen + home + repaint of every row at fresh coordinates —
+    // fixing both effects while keeping the diff flicker-free for the steady case.
+    // Reads are guarded: with output redirected WindowWidth/Height throw, so we report
+    // (-1,-1) ("size unknown/unchanged") and never trigger a spurious reset.
+    private static int _lastWidth = -1;
+    private static int _lastHeight = -1;
+
+    private static (int Width, int Height) CurrentConsoleSize()
+    {
+        try { return (Console.WindowWidth, Console.WindowHeight); }
+        catch { return (-1, -1); }
+    }
+
     /// <summary>Hide the cursor for the live feed so no caret rests on the redrawn
     /// area; restored by <see cref="Reset"/> on exit. No-op without VT.</summary>
     public static void HideCursorLive() => Console.Write(HideCursor);
@@ -145,6 +165,15 @@ public static class FlickerFree
     /// </summary>
     public static void DrawCells(string frame)
     {
+        // Resize detection: if the console changed size since the last paint, reset so
+        // this call takes the full-clear first-frame path (wipe + re-home + repaint all
+        // rows). See the _lastWidth/_lastHeight notes above.
+        var (curW, curH) = CurrentConsoleSize();
+        if (_cellStarted && (curW != _lastWidth || curH != _lastHeight))
+            _cellStarted = false;
+        _lastWidth = curW;
+        _lastHeight = curH;
+
         var rawLines = SplitLines(frame).Select(ClampWidth).ToList();
         var curMax = rawLines.Count > 0 ? rawLines.Max(VisibleLength) : 0;
         var prevMax = _cellStarted && _cellPrev.Length > 0 ? _cellPrev.Max(VisibleLength) : 0;
@@ -234,6 +263,8 @@ public static class FlickerFree
     {
         _cellStarted = false;
         _cellPrev = Array.Empty<string>();
+        _lastWidth = -1;
+        _lastHeight = -1;
         // Drop any residual colour so the terminal returns to its regular default foreground,
         // then restore the visible cursor.
         try { Console.Write(Esc + "[0m"); } catch { }
