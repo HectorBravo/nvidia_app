@@ -4,7 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
-| 02-12-2026 05:57:54 | [T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)](#task-t53-register-the-nvidiamonitor-gui-with-the-windows-restart-manager-auto-relaunch-after-reboot) | <span style="background-color:#0969da;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">feat</span> | 3/5 | 5m | none |
+| 02-12-2026 05:57:54 | [T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)](#task-t53-register-the-nvidiamonitor-gui-with-the-windows-restart-manager-auto-relaunch-after-reboot) | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">feat</span> | 5/6 | 15m | none |
 | 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 10/10 | 25m | none |
 | 02-12-2026 03:29:29 | [T52: Remove Overview tab (charts = main content) + fix CLI color-width alignment + true default white](#task-t52-remove-overview-tab-charts--main-content--fix-cli-color-width-alignment--true-default-white) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 15/15 | 150m | none |
 | 23-11-2026 13:05:27 | [T49: CLI — Mem Clock column was one char too wide (drop the extra padding space)](#task-t49-cli--mem-clock-column-was-one-char-too-wide-drop-the-extra-padding-space) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 3m | none |
@@ -47,13 +47,13 @@
 
 ## Task T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)
 
-- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">in_progress</span>
+- **Status**: <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">done</span>
 - **Type**: <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">feat</span>
 - **Created**: 02-12-2026 05:57:54
-- **Last Updated**: 02-12-2026 05:57:54
-- **Time Spent**: 5m
+- **Last Updated**: 02-12-2026 06:11:21
+- **Time Spent**: 15m
 - **Branch**: [`feat/ai-register-application-restart`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-register-application-restart)
-- **Commit(s)**: pending
+- **Commit(s)**: [3fcf4ba](https://github.com/HectorBravo/nvidia_app/commit/3fcf4ba676b6f9396f039c3272dd043b036c6226) (code), [df97189](https://github.com/HectorBravo/nvidia_app/commit/df97189edf99a1cc0087da680f609658d6be4749) (merge → main)
 - **Blockers**: none
 - **Findings & Notes**:
   - Windows treats a process as "resumable / auto-reloads after reboot" **only** if the app opts in via `kernel32!RegisterApplicationRestart` (Restart Manager). It is not inferred from the executable.
@@ -80,7 +80,8 @@ None yet.
 - [x] Subtask 2 — Add `RestartFlags` enum + `RegisterApplicationRestart` P/Invoke + `RegisterForRestartManager()` helper; call on the GUI path only.
 - [x] Subtask 3 — `dotnet build -c Release` → 0/0.
 - [x] Subtask 4 — Runtime verification — user republished to `bin\`, rebooted, Windows auto-relaunched the dashboard (PASSED, user-confirmed).
-- [ ] Subtask 5 — On commit: refresh `ai/PROJECT_DESCRIPTION.md` via project-indexer (currently **stale**: `git_head 1b4abfc` vs HEAD `825b6d9`), then dedicated `docs(ai):` + code commits (user to commit).
+- [x] Subtask 5 — Committed on the AI branch + merged to `main` (before/after-log + code commits, all pushed).
+- [ ] Follow-up — Full `ai/PROJECT_DESCRIPTION.md` regeneration via project-indexer, intentionally deferred to keep this merge focused (the map was already stale pre-T53 at `git_head 1b4abfc`); should be run once the user's other pending changes settle.
 
 ### Full Context Notes for AI Agents
 
