@@ -4,6 +4,8 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
+| 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 10/10 | 25m | none |
+| 02-12-2026 03:29:29 | [T52: Remove Overview tab (charts = main content) + fix CLI color-width alignment + true default white](#task-t52-remove-overview-tab-charts--main-content--fix-cli-color-width-alignment--true-default-white) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 0/5 | 0m | none |
 | 23-11-2026 13:05:27 | [T49: CLI — Mem Clock column was one char too wide (drop the extra padding space)](#task-t49-cli--mem-clock-column-was-one-char-too-wide-drop-the-extra-padding-space) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 3m | none |
 | 23-11-2026 12:51:05 | [T48: CLI — widen the Mem Clock column so a clock above 10000 MHz fits (`10501MHz`)](#task-t48-cli--widen-the-mem-clock-column-so-a-clock-above-10000-mhz-fits-10501mhz) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 6m | none |
 | 22-11-2026 23:35:37 | [T46: Match the GUI update-check schedule in the CLI (startup + hourly, was 10 min)](#task-t46-match-the-gui-update-check-schedule-in-the-cli-startup--hourly-was-10-min) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 3/3 | 4m | none |
@@ -40,6 +42,128 @@
 > 30 completed task(s) - [View completed tasks](#completed-tasks)
 
 ---
+---
+
+## Task T52: Remove Overview tab (charts = main content) + fix CLI color-width alignment + true default white
+
+- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Type**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
+- **Created**: 02-12-2026 03:29:29
+- **Last Updated**: 02-12-2026 04:58:00
+- **Time Spent**: 140m
+- **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color) (follow-up to T51, same PR #26)
+- **Commit(s)**: pending
+- **Blockers**: none
+- **Findings & Notes**:
+  - Three user follow-ups on T51: (1) GUI — drop the Overview tab and make the Charts content the window's main body (no tabs; reclaim ~34 px of vertical space); (2) CLI white must be the console DEFAULT foreground (T51 used bright `97m`); (3) CLI column widths broke in a real terminal because `PadL/PadRight` counted ANSI escape bytes as visible → under-padded colored cells shifted columns.
+  - **Width fix**: added SGR-aware `VisibleWidth` + `PadVisibleToWidth`; `VramMemory`/`SysRam`/`Commit` now take a `width` and pad to VISIBLE width internally (partial colouring `% used` coloured, `/total` plain preserved); `ColorPctL`/`ColorTemp` pad the visible text then wrap only the value. Verified in Windows Terminal via screenshot: all columns aligned; ≤50 default white, 51-75 yellow, 91-100 red, totals plain.
+  - **GUI**: removed `TabControl` + `_tabs` field + `StyleTabControl`; `BuildTabs()`→`BuildChartsView()` (void) builds the charts `ScrollViewer`, placed directly in `_root` row 1. `_grid`/`BuildGrid` kept (still fed by `ApplySnapshot`) but no longer shown or measured; `OnLayoutUpdated` sizes from the charts stack only and drops the tab-strip term + margin math (`w-61`→`w-49`).
+  - **Incident**: my screenshot helper used broad `Stop-Process -Name ...` which risked closing the user's own terminals. Correction: kill ONLY the PID I launched; do not launch/kill GUI processes unprompted.
+  - **Watch-mode overlap bug (user screenshot)**: under load, `--watch` produced overlapping values (`44379300/420W`, `3235%99028GB`) and literal `[7m`/`[0m` fragments. Root cause = the run-based cell diff in `FlickerFree.DrawCells`: it emitted changed *runs* as raw substrings addressed by visible column, but a run starting mid-token cannot re-emit the SGR state that opened before it → leaked color + mis-targeted CUP → adjacent cells overwrote each other. Only reproduces with color ON (real console) — static `--print`/redirect never hit it (`useColor = !IsOutputRedirected`).
+  - **Fix**: replaced the per-run diff with **whole-row repaint** — compare old/new line in visible space (`VisibleEqual`, SGR-ignoring); if any visible glyph differs, emit `\x1b[row;1H` + the entire new line (correct escapes). Unchanged rows are skipped → still flicker-free. Removed now-dead `FlushRun`/`ReadCell`.
+  - **Verified deterministically** (throwaway net8 project compiling `FlickerFree.cs` directly, colored frames incl. shrink+band-change): raw output has zero malformed escapes and every repaint is column-1 (`CUP_COL1=3 CUP_OTHERCOL=0`). Window-title screenshot capture of Windows Terminal was unreliable (HWND not found), so used the in-process byte-level test instead.
+
+### User Confirmations
+
+**Pending (awaiting user response):**
+
+- None yet.
+
+**Confirmed (user provided):**
+
+- (02-12-2026) Remove Overview tab, charts become main content, reclaim space.
+- (02-12-2026) "white" = the existing default console foreground of other fields (not bright white).
+- (02-12-2026) Compute column width from the actual visible text, ignoring color escape codes; add colors after.
+
+### Subtasks / Plan
+
+- [x] Subtask 1 — CLI `SmiFormatter`: SGR-aware `VisibleWidth`/`PadVisibleToWidth`; colored helpers pad to visible width.
+- [x] Subtask 2 — CLI `SmiFormatter`: ≤50 band → default foreground (no code); keep yellow/orange/red.
+- [x] Subtask 3 — GUI `MainWindow`: remove TabControl + Overview tab; charts ScrollViewer is the main content; drop `_tabs`/`StyleTabControl`.
+- [x] Subtask 4 — GUI `MainWindow.OnLayoutUpdated`: size from charts only, remove tab-strip chrome.
+- [ ] Subtask 5 — Build (0/0 ✅) + real-terminal screenshot verification of CLI alignment/colors (✅ for CLI; GUI screenshot pending user consent to relaunch).
+- [x] Subtask 6 — `FlickerFree.DrawCells`: replace run-based diff with whole-row repaint (fixes watch-mode overlap + leaked `[7m`/`[0m` under load); remove dead `FlushRun`/`ReadCell`; verified byte-level via throwaway harness.
+- [x] Subtask 7 — **REAL root cause** of the persistent garbling: every colored helper (`ColorPctL`/`ColorTemp`/`VramMemory`/`SysRam`/`Commit`) appended `CReset` unconditionally, so the ≤50 default band emitted an **orphan `\x1b[0m`** with no preceding colour → terminals echo stray fragments + corrupt cell alignment. Fix: emit code+reset ONLY when `BandColor(...)` is non-empty; default band is now byte-clean. Verified via in-process harness feeding real `SmiFormatter.Format(useColor:true)` through `FlickerFree.DrawCells`: LEAKS=0, all columns aligned, ≤50 cells carry zero escape bytes.
+- [x] Subtask 8 — VRAM Memory column: right-align the "used" figure to a fixed 5-digit field (`VramDigits=5`, `Mb(used).PadLeft(VramDigits)`) so the percentage lands in the same position whether a card reports `4331` or `23590` MB used (the 4070 row no longer shifts right). Also made the header single-line "VRAM Memory" (row 1 only; Mem/Clock still split). Verified via `--print`: `96% 23590/...`, `98% 23980/...`, `36%  4413/...` all aligned; header shows "VRAM Memory" on one line.
+- [x] Subtask 9 — New pressure bands: split the single `BandColor` into `PctColor` (0-35 white, 36-60 yellow, 61-85 orange, 86-100 red) used by `ColorPctL`/`VramMemory`/`SysRam`/`Commit`, and `TempColor` (0-42 white, 43-55 yellow, 56-70 orange, 71-110 red) used by `ColorTemp`. Verified via reflection harness at every boundary — all thresholds exact.
+- [x] Subtask 10 — Force regular console white at startup + clean exit: emit `Console.ResetColor()` + `\x1b[0m` as the first output (Program.cs, after arg validation) so a tinted terminal left by a prior process never tints our opening line; also reset residual SGR on `--print` return and inside `FlickerFree.Reset()` (watch exit). Verified raw `--print` bytes begin with `\x1b[0m` (27,91,48,109 after the Out-File BOM).
+- [x] Subtask 11 — Header/label polish: moved "VRAM Memory" to the **second** header line (row 1 blank under it; Mem/Clock still split); right-aligned the **Name** column (`PadL` for both header and `g.Name`) to match the other columns; highlighted the watch hint **"Ctrl-C to stop" in yellow** (`\x1b[93m…\x1b[0m`, same code as `CYellow`) only when colors are on, plain when redirected. Verified via raw redirected capture: header line 2 shows "VRAM Memory", Name right-aligned (`Id …Name`), Ctrl-C hint plain when redirected; yellow path matches SmiFormatter's CYellow constant.
+- [x] Subtask 12 — CLI table banner `Build:` now shows COMPILE time as a release tag, not the stale embedded release identity. Added `UpdateService.BuildTag => "cli/" + BuildStamp.ToString("yyyyMMdd_HHmm")` (BuildStamp = dll LastWriteTime, same source as the top Build line and what release.ps1 stamps). Both `SmiFormatter.Format` call sites in Program.cs now pass `BuildTag` instead of `CurrentReleaseTag`. Verified live: banner prints `cli/20261202_0435` matching the top `Build: 2026-12-02 04:35`; will equal the GitHub release tag at publish.
+- [x] Subtask 13 — Make manual builds show a fresh stamp (root cause of "banner doesn't change on new exe"): a file copy preserves the source LastWriteTime, so plain `dotnet publish` into `bin\` can leave an OLD stamp even after recompiling; only `release.ps1` re-stamped. Added the same one-line stamp to `build_executables.bat` for BOTH apps (set published dll/exe LastWriteTime = now after each publish). Verified end-to-end: publish+stamp advanced the banner `cli/20261202_0437 → _0438`.
+- [x] Subtask 14 — CLI update notice now triggers on "different from latest release" (like the GUI), not just embedded-name mismatch. Changed `UpdateService.IsNewerRelease(newestTag, newestZipName)` to compare this build's compile-time tag (`BuildTag`) against the newest `cli/` release **tag** (different ⇒ offer, older or newer); zip-name comparison kept as fallback when the tag is empty/unparseable. Removed the `if (ReleaseZipName.Length == 0) return null;` dev-build suppression in `CheckAsync` so a locally-built binary (no embedded releaseinfo.txt) still notifies — identity is now compile time, always present. Verified live: freshly-built bin shows banner `cli/20261202_0444` + blue notice `New version available: cli/20261123_1307 … run: NvidiaMonitorCli --update`.
+- [x] Subtask 15 — Update notice now prints LIGHT BLUE matching the GUI banner (#58a6ff). `WriteBlueLine` (--print) emits truecolor SGR `\x1b[38;2;88;166;255m…\x1b[0m` when VT is available, else falls back to `ConsoleColor.DarkCyan`; redirected output stays plain. The --watch notice line (built into the frame) wraps in the same SGR when `useColor`. Both emit sites verified in source; notice confirmed present live.
+
+### Full Context Notes for AI Agents
+
+> **Purpose**: self-contained knowledge base to resume/restart without other context.
+
+- **Files that change**: `src/NvidiaMonitor.Cli/SmiFormatter.cs`, `src/NvidiaMonitor/MainWindow.cs`. Both release streams (gui + cli closures) → run `release.ps1 --merge` after merge.
+- **Width bug root cause**: `PadL(value, W)` / `.PadRight` count raw length; ANSI `\x1b[...m` codes are 0 visible columns, so colored cells under-padded and shifted every following column right (visible from the VRAM Memory column onward). Fix = measure/pad on visible text.
+- **GUI layout after change**: `_root` rows = headerRow(0) / `_chartsScroll`(1, star) / `_statusText`(2). No `TabControl`. `_grid` still built+fed but not in the visual tree; excluded from `MeasureFit`.
+- **Terminal-safety rule (user)**: when launching apps for verification, capture `$proc.Id` and kill ONLY that PID. Never `Stop-Process -Name <app>` broadly — it closes the user's own windows.
+- **FlickerFree watch diff (post-fix)**: `DrawCells` now does whole-row repaint (`VisibleEqual` + `SkipSgr` helpers). First frame = clear+home+all rows; later frames emit `\x1b[row;1H`+full line only for rows whose VISIBLE glyphs changed. Dead code `FlushRun`/`ReadCell` removed. This is the file to edit if watch-mode artifacts ever reappear.
+- **Orphan-reset fix (subtask 7)**: in `SmiFormatter`, the ≤50 band (`CDefault=""`) previously still emitted `+ CReset`. Now all five colored helpers do `var code = BandColor(...); return code.Length==0 ? plain : code + value + CReset;`. This was the actual cause of the `[7m`/`39m`-style garbage the user kept seeing (a running stale binary from 03:27 also masked earlier fixes).
+- **Publish lock**: republishing to `bin\NvidiaMonitorCli\` fails while a `--watch` instance holds the DLL. Do NOT kill the user's process — ask them to Ctrl-C it, then re-run publish + `release.ps1`.
+
+---
+
+## Task T51: Committed-memory chart+column, VRAM Memory % column, System RAM rename, pressure coloring
+
+- **Status**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span>
+- **Type**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span>
+- **Created**: 02-12-2026 03:04:14
+- **Last Updated**: 02-12-2026 03:15:30
+- **Time Spent**: 25m
+- **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color)
+- **Commit(s)**: [1b4abfc](https://github.com/HectorBravo/nvidia_app/commit/1b4abfc) (plan/log), [db5ee97](https://github.com/HectorBravo/nvidia_app/commit/db5ee97) (code+docs), PR [#26](https://github.com/HectorBravo/nvidia_app/pull/26) → awaiting merge; run `release.ps1 --merge` after merge (bumps BOTH gui + cli streams).
+- **Blockers**: none
+- **Findings & Notes**:
+  - Four user requests bundled: (1) GUI chart + CLI column for **Committed memory** (Commit Charge = TotalPageFile − AvailPageFile, same `GlobalMemoryStatusEx`), placed below System RAM in the GUI and after System RAM in the CLI; (2) rename CLI `Memory` → **VRAM Memory** and add a used-% like SysRam (`NN% used/totalMB`); (3) rename CLI `SysRAM` → **System RAM** (fits one line, width 13 unchanged); (4) white/yellow/orange/red **pressure coloring** of the value+percentage (never the totals).
+  - Coloring bands (user-specified): 0–50 white, 51–75 yellow, 76–90 orange, 91–100 red. For non-percentage figures the band is driven by the metric's pressure fraction (% of its total/cap); Temp uses its own °C value on the 0–100 scale.
+  - Coloring scope (user-confirmed): GPU use%, Mem use%, SM%, Temp, VRAM used%+used MB, Fan%, System RAM %+used, Commit %+used. **Power is NOT colored** (user removed it). Clocks / PCIe / Id / Name stay plain.
+  - Column names confirmed by user: CLI `Memory` → **VRAM Memory** (wrap VRAM/Memory on the two header lines); new commit column header = **Commit SysMem**.
+  - Widths: `WMemory` 13 → **17** (value `96% 23784/24576MB`); new `WCommit` = **14** (header `Commit SysMem` is 13, value `98% 188/191GB` is 13).
+  - Constraint: the other agent's merged `FlickerFree.DrawCells` diffs the frame char-by-char at fixed columns → ANSI SGR codes must NOT inflate padded cell widths. Design: keep the frame visible-text for alignment; `DrawCells` diffs a de-escaped copy and writes the escaped one.
+  - Concurrency: other agent's flicker work is merged into `main` (HEAD `18c6ed6`); working tree clean except untracked `notes.md` (their retro scratch — leave untouched).
+
+### User Confirmations
+
+**Pending (awaiting user response):**
+
+- None yet.
+
+**Confirmed (user provided):**
+
+- (02-12-2026) "current/confirmed system memory" metric → **Committed memory (Commit Charge)** = TotalPageFile − AvailPageFile.
+- (02-12-2026) coloring scope → pressure metrics only; clocks+PCIe+Id+Name plain.
+- (02-12-2026) CLI column names → `Memory` becomes **VRAM Memory**; the new commit column is **Commit SysMem**.
+- (02-12-2026) **Power column: no pressure colors** (removed from the colored set).
+
+### Subtasks / Plan
+
+- [x] Subtask 1 — GUI `SystemMemory.cs`: extend `Read()` to also return `(committed, commitLimit)`. (added `ReadCommitted()` + shared `ReadStatus()`)
+- [x] Subtask 2 — GUI `MainWindow.cs`: `_commitHistory` ring + sample in `ApplySnapshot`; new `CommitSeriesKey = -2`.
+- [x] Subtask 3 — GUI `MainWindow.cs`: new "Committed Memory (%)" ChartSpec right after System RAM; `_runningMax` seed insert. (SEPARATE card, visible by default — no Collapsed flag)
+- [x] Subtask 4 — GUI `MainWindow.UpdateCharts`: build committed-% series + handle in the `SystemRam` branch (denominator = commit-limit GiB). (`Committed` spec flag chooses key+denominator)
+- [x] Subtask 5 — CLI `SystemMemory.cs`: added `ReadCommitted()` → `(committed, commitLimit)` (+ shared `ReadStatus()`).
+- [x] Subtask 6 — CLI `SmiFormatter.cs`: rename SysRAM→System RAM header; VRAM Memory header + `NN% used/totalMB` value (WMemory 13→17); new Commit SysMem column after System RAM (WCommit=14).
+- [x] Subtask 7 — CLI `SmiFormatter.cs`: pressure-color helper (white/yellow/orange/red bands) applied to the confirmed metrics only (NOT Power), wrapping padded cells in SGR codes; added `useColor` param to `Format`. Verified byte-exact: pct+used coloured, `/total` plain.
+- [x] Subtask 8 — CLI `FlickerFree.DrawCells`: visible-glyph diff (SGR-aware) so inline colour codes never shift columns or mis-target CUP.
+- [x] Subtask 9 — CLI `Program.cs`: pass committed values + `useColor` into both `Format` call sites; enable VT for one-shot print (`!IsOutputRedirected && TryEnableVt()`).
+- [ ] Subtask 10 — Build `-c Release` (0/0) ✅ + live `--print`/GUI-launch check ✅; refresh `ai/PROJECT_DESCRIPTION.md` (pending).
+
+### Full Context Notes for AI Agents
+
+> **Purpose**: self-contained knowledge base to resume/restart without other context.
+
+- **Files that change**: GUI `src/NvidiaMonitor/SystemMemory.cs`, `src/NvidiaMonitor/MainWindow.cs`; CLI `src/NvidiaMonitor.Cli/SystemMemory.cs`, `SmiFormatter.cs`, `FlickerFree.cs`, `Program.cs`. Shared libs (`Contracts`/`NvmlCore`) untouched → after merge, `release.ps1 --merge` bumps BOTH gui and cli streams.
+- **GUI System RAM plumbing (mirror this for Committed)**: ring `_ramHistory` (MainWindow.cs L30, cap 720); sample in `ApplySnapshot` L469-471; spec at index 0 L867-872 (`SystemRam: true`); build loop L931-936 sets `SetAbsUnit("GiB")`+`SetShowAbsTotal(true)`; `UpdateCharts` RAM branch L608-620 (single series key `SystemSeriesKey=-1`, ceiling 100, pctBase = totalBytes/2^30). `ChartController.SeriesBrush(key)` colors ANY negative key light-blue (#58a6ff) → reuse with a new `-2` key. `_runningMax` L67 order comment: ram, memUsed, util, memUtil, temp, smUtil, power, pcieBw, clock, memClock.
+- **CLI table (SmiFormatter.cs)**: width consts L19-31; header line 1 L64-76, header line 2 L78-90, dash row L92-105, data rows L111-126. `SysRam()` helper L180 renders `NN% used/totalGB`; `Memory()` L167 renders `used/totalMB`. Program.cs call sites: one-shot L168-169, watch L230-231.
+- **FlickerFree.DrawCells (L91-144)**: pads both frames to shared maxLen and diffs char-by-char; writes only changed runs at CUP. Inline SGR codes must be stripped for the diff (visible width) — add a `StripSgr` used on old/new before comparing, while emitting the escaped substring.
+- **Color bands**: ≤50 white (`\x1b[97m`), 51-75 yellow (`\x1b[93m`), 76-90 orange (`\x1b[38;5;208m`), 91-100 red (`\x1b[91m`); reset `\x1b[0m`. Only wrap the pressure portion of a cell, not its `/total`.
+- **Build/run**: `dotnet build nvidia_app.sln -c Release`; publish CLI to `bin/NvidiaMonitorCli`, GUI to `bin/NvidiaMonitor`. Kill running exes first (`Stop-Process NvidiaMonitor,NvidiaMonitorCli`).
+- **Git**: AI_bot identity via env vars (email stays user's); `[ai]` tag; dedicated log commit before code push; PR via gh; never push to main directly.
+
 ---
 
 ## Task T50: CLI watch flicker-free redraw (cell-level dirty diff)

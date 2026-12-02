@@ -128,12 +128,31 @@ public sealed class UpdateService
     }
 
     /// <summary>
-    /// The ONLY update rule: the newest published cli release ships a zip whose name
-    /// differs from the zip this build was shipped in (embedded resource) → an update is
-    /// available. No timestamps, no tag-format parsing.
+    /// The banner identity shown in the table: this build's COMPILE time rendered as a release
+    /// tag ("cli/yyyyMMdd_HHmm") — exactly the tag release.ps1 will stamp when this build is
+    /// published, so the banner always matches the GitHub release it will become (and the GUI's
+    /// compile date), even for dev builds that carry no embedded releaseinfo.txt identity.
     /// </summary>
-    private static bool IsNewerRelease(string newestZipName) =>
-        !string.Equals(newestZipName, ReleaseZipName, StringComparison.OrdinalIgnoreCase);
+    public static string BuildTag => "cli/" + BuildStamp.ToString("yyyyMMdd_HHmm");
+
+    /// <summary>
+    /// The update rule: this build's identity is its COMPILE time rendered as a tag
+    /// ("cli/yyyyMMdd_HHmm", see <see cref="BuildTag"/>) — the same value the banner shows. An
+    /// update is offered whenever the newest published cli release's tag DIFFERS from it (older
+    /// or newer), so any local build that isn't exactly the current release nags — matching the
+    /// dashboard and honouring "if it's different, offer". Falls back to comparing zip names
+    /// when the release tag can't be parsed as our stamp format, so a tag-format change can
+    /// never leave builds stuck without updates.
+    /// </summary>
+    private static bool IsNewerRelease(string newestTag, string newestZipName)
+    {
+        // Preferred: compare tags directly (banner identity vs release tag). Different ⇒ offer.
+        if (!string.IsNullOrEmpty(newestTag))
+            return !string.Equals(newestTag.Trim(), BuildTag, StringComparison.OrdinalIgnoreCase);
+
+        // Fallback (tag missing/unparseable): the newest zip name vs this build's embedded name.
+        return !string.Equals(newestZipName, ReleaseZipName, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Metadata for an available update, once found.</summary>
     public sealed record UpdateInfo(DateTime PublishedAtUtc, string DownloadUrl, string ReleaseUrl, string Tag, string ZipName);
@@ -147,8 +166,9 @@ public sealed class UpdateService
     {
         try
         {
-            // A dev build (no embedded zip name) can never decide what is newer — stay quiet.
-            if (ReleaseZipName.Length == 0) return null;
+            // Identity is this build's COMPILE time (BuildTag), always present — so even a
+            // locally-built binary with no embedded releaseinfo.txt can compare itself against
+            // the newest published release and offer an update when they differ.
 
             var url = $"{RepoApi}/releases?per_page=100";
             using var resp = await Http.GetAsync(url, ct).ConfigureAwait(false);
@@ -215,11 +235,14 @@ public sealed class UpdateService
                 return null;
             }
 
-            // The ONLY rule: the newest release's zip name vs this build's embedded zip name.
+            // The rule: this build's compile-time tag vs the newest release's tag. Different ⇒ offer.
             string newestZipName = asset.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String
                 ? nameEl.GetString() ?? string.Empty
                 : string.Empty;
-            if (!IsNewerRelease(newestZipName)) return null; // we ARE the newest published build
+            string newestTag = bestEl.TryGetProperty("tag_name", out var tnEl) && tnEl.ValueKind == JsonValueKind.String
+                ? tnEl.GetString() ?? string.Empty
+                : string.Empty;
+            if (!IsNewerRelease(newestTag, newestZipName)) return null; // we ARE the current release build
 
             string releaseUrl = string.Empty;
             if (bestEl.TryGetProperty("html_url", out var htmlEl) && htmlEl.ValueKind == JsonValueKind.String)

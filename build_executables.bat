@@ -44,6 +44,11 @@ if errorlevel 1 (
     exit /b 1
 )
 
+rem Stamp the published dll/exe with NOW so the app's compile-date banner reflects THIS
+rem build. A file copy preserves the source LastWriteTime, so without this a rebuild can
+rem show an older stamp. Mirrors release.ps1 (which stamps at publish too).
+powershell -NoProfile -Command "$t=Get-Date; foreach($f in @('bin\NvidiaMonitorCli\NvidiaMonitorCli.dll','bin\NvidiaMonitorCli\NvidiaMonitorCli.exe')){ if(Test-Path $f){ (Get-Item $f).LastWriteTime=$t } }"
+
 echo.
 echo [3/3] Publishing NvidiaMonitor -> bin\NvidiaMonitor ...
 dotnet publish src\NvidiaMonitor -c Release -o bin\NvidiaMonitor --nologo
@@ -52,6 +57,10 @@ if errorlevel 1 (
     echo PUBLISH NvidiaMonitor FAILED - see output above.
     exit /b 1
 )
+
+rem Stamp the published dll/exe with NOW so the dashboard's compile-date header reflects
+rem THIS build (a copy preserves the source LastWriteTime otherwise). Mirrors release.ps1.
+powershell -NoProfile -Command "$t=Get-Date; foreach($f in @('bin\NvidiaMonitor\NvidiaMonitor.dll','bin\NvidiaMonitor\NvidiaMonitor.exe')){ if(Test-Path $f){ (Get-Item $f).LastWriteTime=$t } }"
 
 echo.
 echo Done. Runnable executables:

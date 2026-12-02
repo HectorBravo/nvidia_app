@@ -82,14 +82,30 @@ if (!print && !probe && !update || unknown.Count > 0)
     return 2;
 }
 
-// Blue console text, restored afterwards — used only for the update notice.
+// Force the very first character onto the console's regular default foreground. A terminal
+// can be left in a tinted state by whatever ran before us (or by our own trailing colour on
+// exit), which would otherwise make the program's opening line start in that colour. Reset
+// both the .NET buffer attributes and the VT SGR state so output always begins "white".
+try { Console.ResetColor(); } catch (Exception) { }
+try { Console.Out.Write("\u001b[0m"); } catch (Exception) { }
+
+// Light-blue console text matching the dashboard's update banner (#58a6ff = 88,166,255),
+// restored afterwards — used only for the update notice. Emits a 24-bit truecolour SGR when
+// VT is available (exact GUI colour); otherwise falls back to the closest console palette
+// entry (DarkCyan ≈ light blue). Redirected output stays plain text.
 static void WriteBlueLine(string message)
 {
     var previous = Console.ForegroundColor;
+    bool vt = FlickerFree.TryEnableVt() && !Console.IsOutputRedirected;
     try
     {
-        Console.ForegroundColor = ConsoleColor.Blue;
-        Console.WriteLine(message);
+        if (vt)
+            Console.WriteLine("\u001b[38;2;88;166;255m" + message + "\u001b[0m");
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.DarkCyan;
+            Console.WriteLine(message);
+        }
     }
     catch (Exception)
     {
@@ -166,10 +182,17 @@ if (interval is null)
 
     var snap = await svc.RefreshAsync();
     var (ramUsed, ramTotal) = SystemMemory.Read(); // machine-wide, not per-GPU
-    Console.WriteLine(SmiFormatter.Format(snap, ramUsed, ramTotal, UpdateService.CurrentReleaseTag));
+    var (commitCharge, commitLimit) = SystemMemory.ReadCommitted(); // likewise machine-wide
+    // Colour only when there is a real console with VT support — never for redirected output.
+    bool useColor = !Console.IsOutputRedirected && FlickerFree.TryEnableVt();
+    Console.WriteLine(SmiFormatter.Format(snap, ramUsed, ramTotal, commitCharge, commitLimit, UpdateService.BuildTag, useColor));
 
     var info = await CheckOrDefaultAsync(checkTask);
     if (info is not null) PrintNotice(info);
+
+    // The table's last cell may be coloured; drop any residual SGR so the shell prompt that
+    // follows prints in the regular default foreground, not a leftover pressure colour.
+    try { Console.Out.Write("\u001b[0m"); } catch (Exception) { }
 
     await svc.ShutdownAsync();
 
@@ -220,17 +243,28 @@ try
 
         // Build the full frame (header + table + optional update notice) and paint
         // it with the cell-level diff renderer.
-        var headerLine =
-            $"NvidiaMonitor CLI --watch (every {interval.Value.ToString("0.##", CultureInfo.InvariantCulture)}s) — Ctrl-C to stop";
-
         string frame;
         try
         {
             var snap = await svc.RefreshAsync();
             var (ramUsed, ramTotal) = SystemMemory.Read(); // re-read every tick so the live feed tracks the OS
-            frame = headerLine + "\n" + SmiFormatter.Format(snap, ramUsed, ramTotal, UpdateService.CurrentReleaseTag);
+            var (commitCharge, commitLimit) = SystemMemory.ReadCommitted(); // likewise machine-wide
+            // VT is already on for --watch; colour unless output was redirected to a file/pipe.
+            bool useColor = !Console.IsOutputRedirected;
+
+            // The "Ctrl-C to stop" hint is highlighted yellow (same code as SmiFormatter's yellow
+            // band); left plain when colours are off so redirected output stays clean.
+            var stopHint = useColor ? "\u001b[93mCtrl-C to stop\u001b[0m" : "Ctrl-C to stop";
+            var headerLine =
+                $"NvidiaMonitor CLI --watch (every {interval.Value.ToString("0.##", CultureInfo.InvariantCulture)}s) — {stopHint}";
+
+            frame = headerLine + "\n" + SmiFormatter.Format(snap, ramUsed, ramTotal, commitCharge, commitLimit, UpdateService.BuildTag, useColor);
             if (updateInfo is not null)
-                frame += "\n" + $"New version available: {updateInfo.Tag} ({updateInfo.ZipName}) — run: NvidiaMonitorCli --update";
+            {
+                // Light-blue (#58a6ff) like the dashboard's update banner; plain when colours are off.
+                var notice = $"New version available: {updateInfo.Tag} ({updateInfo.ZipName}) — run: NvidiaMonitorCli --update";
+                frame += "\n" + (useColor ? "\u001b[38;2;88;166;255m" + notice + "\u001b[0m" : notice);
+            }
             FlickerFree.DrawCells(frame);
         }
         catch (Exception ex) // NVML hiccup: warn on stderr, keep going; next tick retries

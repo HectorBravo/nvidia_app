@@ -28,6 +28,8 @@ public class MainWindow : Window
     // System RAM is not tied to any GPU, so it lives in its own bounded ring (one sample per
     // poll tick, same cadence as the GPU series). Kept newest-last; trimmed to capacity.
     private readonly Queue<RamSample> _ramHistory = new();
+    // Committed memory (Commit Charge) is likewise OS-wide and not tied to any GPU — its own ring.
+    private readonly Queue<CommitSample> _commitHistory = new();
     private const int RamCapacity = 720;
     // Shared timeline / zoom / crosshair / scroll state that keeps all charts in lock-step.
     private readonly ChartController _chartCtl = new();
@@ -54,17 +56,16 @@ public class MainWindow : Window
     private static readonly Brush SysRamBlueBrush =
         new SolidColorBrush((Color)ColorConverter.ConvertFromString("#58a6ff"));
 
-    // ── tab control + per-tab widgets ──────────────────────────
-    private readonly TabControl _tabs;
-    // Assigned inside BuildTabs(), which the constructor calls before any use.
+    // ── charts body (no tab control since T52) ───────────────────
+    // Assigned inside BuildChartsView(), which the constructor calls before any use.
     private System.Windows.Controls.ScrollViewer _chartsScroll = null!;
     private readonly System.Collections.Generic.List<MetricChart> _charts = new();
     private readonly System.Collections.Generic.List<ChartSpec> _specs = new();
 
     // Per-chart running Y-axis ceiling (auto-scales upward; never shrinks).
-    // Index order matches _charts/_specs: ram (0-100 % axis), memUsed (0-100 % axis), util,
+    // Index order matches _charts/_specs: ram (0-100 % axis), commit (0-100 % axis), memUsed (0-100 % axis), util,
     // memUtil, temp, smUtil, power, pcieBw, clock, memClock — the percent charts all seed at 100.
-    private readonly double[] _runningMax = { 100, 100, 100, 100, 100, 100, 400, 32, 2100, 1600 };
+    private readonly double[] _runningMax = { 100, 100, 100, 100, 100, 100, 100, 400, 32, 2100, 1600 };
 
     // One-shot fit-to-content startup sizing (see OnContentRendered).
     private readonly StackPanel _header;
@@ -147,8 +148,11 @@ public class MainWindow : Window
             Margin = new Thickness(16, 12, 16, 8),
         };
 
+        // The Overview grid and tab strip were removed (T52): the Charts content is now the
+        // window's main body directly. _grid is still built + fed so ApplySnapshot stays valid,
+        // but it is no longer placed in the visual tree or measured for window sizing.
         _grid = BuildGrid();
-        _tabs = BuildTabs();
+        BuildChartsView();
 
         _statusText = new TextBlock
         {
@@ -183,10 +187,10 @@ public class MainWindow : Window
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(headerRow, 0);
-        Grid.SetRow(_tabs, 1);
+        Grid.SetRow(_chartsScroll, 1);
         Grid.SetRow(_statusText, 2);
         _root.Children.Add(headerRow);
-        _root.Children.Add(_tabs);
+        _root.Children.Add(_chartsScroll);
         _root.Children.Add(_statusText);
 
         Content = _rootBorder = new Border { Background = Theme.Bg, Child = _root };
@@ -470,6 +474,11 @@ public class MainWindow : Window
         _ramHistory.Enqueue(new RamSample(snap.Timestamp, ramUsed, ramTotal));
         while (_ramHistory.Count > RamCapacity) _ramHistory.Dequeue();
 
+        // Committed memory (Commit Charge) is OS-wide too — its own ring, same cadence.
+        var (commitCharge, commitLimit) = SystemMemory.ReadCommitted();
+        _commitHistory.Enqueue(new CommitSample(snap.Timestamp, commitCharge, commitLimit));
+        while (_commitHistory.Count > RamCapacity) _commitHistory.Dequeue();
+
         var rows = new List<GpuRow>(snap.Gpus.Count);
         foreach (var g in snap.Gpus)
         {
@@ -598,24 +607,56 @@ public class MainWindow : Window
             }
         }
 
+        // Committed memory ring → its own % series, aligned to the shared timeline exactly like
+        // the RAM array (same 1 Hz cadence, so commit.Length == ram.Length every tick). Denominator
+        // = commit limit (RAM + page file).
+        CommitSample[] commit = _commitHistory.ToArray();
+        double[] commitPct = new double[n];
+        {
+            int m = commit.Length;
+            int srcStart = Math.Max(0, m - n);
+            int lead = n - (m - srcStart);
+            for (int i = 0; i < lead; i++) commitPct[i] = 0;
+            for (int i = 0; i < n - lead; i++)
+            {
+                var cs = commit[srcStart + i];
+                commitPct[lead + i] = cs.CommitLimitBytes > 0 ? (double)cs.CommittedBytes / cs.CommitLimitBytes * 100.0 : 0.0;
+            }
+        }
+
         for (int c = 0; c < _charts.Count; c++)
         {
             var spec = _specs[c];
 
-            // System RAM chart: single light-blue series under the system key, fixed 0-100 %
-            // axis, denominator = total physical RAM in GiB (drives the "(used / total) GiB"
-            // parenthetical). It has no PCIe metadata.
+            // System RAM / Committed Memory charts: single light-blue series under a negative
+            // system key, fixed 0-100 % axis. Denominator drives the "(used / total) GiB"
+            // parenthetical — physical total for RAM, commit limit for Committed. No PCIe metadata.
             if (spec.SystemRam)
             {
-                _charts[c].SetSeries(
-                    timeline,
-                    new List<KeyValuePair<int, double[]>> { new(SystemSeriesKey, ramPct) },
-                    100,
-                    spec.Title, spec.Unit, spec.Decimals,
-                    null, null,
-                    ram.Length > 0 && ram[^1].TotalBytes > 0
-                        ? new List<KeyValuePair<int, double>> { new(SystemSeriesKey, ram[^1].TotalBytes / 1073741824.0) }
-                        : null);
+                if (spec.Committed)
+                {
+                    _charts[c].SetSeries(
+                        timeline,
+                        new List<KeyValuePair<int, double[]>> { new(CommitSeriesKey, commitPct) },
+                        100,
+                        spec.Title, spec.Unit, spec.Decimals,
+                        null, null,
+                        commit.Length > 0 && commit[^1].CommitLimitBytes > 0
+                            ? new List<KeyValuePair<int, double>> { new(CommitSeriesKey, commit[^1].CommitLimitBytes / 1073741824.0) }
+                            : null);
+                }
+                else
+                {
+                    _charts[c].SetSeries(
+                        timeline,
+                        new List<KeyValuePair<int, double[]>> { new(SystemSeriesKey, ramPct) },
+                        100,
+                        spec.Title, spec.Unit, spec.Decimals,
+                        null, null,
+                        ram.Length > 0 && ram[^1].TotalBytes > 0
+                            ? new List<KeyValuePair<int, double>> { new(SystemSeriesKey, ram[^1].TotalBytes / 1073741824.0) }
+                            : null);
+                }
                 continue;
             }
 
@@ -807,10 +848,29 @@ public class MainWindow : Window
         public long TotalBytes { get; }
     }
 
+    /// <summary>One committed-memory reading (bytes) stamped with the poll time — not tied to any GPU.</summary>
+    private readonly struct CommitSample
+    {
+        public CommitSample(DateTimeOffset timestamp, long committedBytes, long commitLimitBytes)
+        {
+            Timestamp = timestamp;
+            CommittedBytes = committedBytes;
+            CommitLimitBytes = commitLimitBytes;
+        }
+
+        public DateTimeOffset Timestamp { get; }
+        public long CommittedBytes { get; }
+        public long CommitLimitBytes { get; }
+    }
+
     // The System RAM series is stored under this pseudo-device key so it never collides with a
     // real GPU index (0..N) and sorts first in the legend/crosshair (which order by key). MetricChart
     // renders any negative key in light blue (MetricChart.SeriesBrush).
     private const int SystemSeriesKey = -1;
+
+    // The Committed Memory series uses a second negative pseudo-device key, so it too never
+    // collides with a GPU index and (like System RAM) renders light blue via SeriesBrush.
+    private const int CommitSeriesKey = -2;
 
     /// <summary>
     /// Declares one charted metric: its title, the Y-axis ceiling, and a selector
@@ -840,23 +900,15 @@ public class MainWindow : Window
         double LogFloor = 0,
         // Plotted from the OS-level System RAM ring instead of a GPU series (single light-blue
         // line, key = SystemSeriesKey). Selector is unused for these charts.
-        bool SystemRam = false);
+        bool SystemRam = false,
+        // Like SystemRam but fed from the committed-memory ring (key = CommitSeriesKey); the
+        // percentage denominator is the commit limit instead of physical total.
+        bool Committed = false);
 
-    /// <summary>Builds the 2-tab control (Overview / Charts); Charts is the default tab.</summary>
-    private TabControl BuildTabs()
+    /// <summary>Builds the charts body (a scrolling stack of MetricChart cards). Since T52 this is
+    /// the window's main content directly — there is no tab control and no Overview tab.</summary>
+    private void BuildChartsView()
     {
-        var tabs = new TabControl
-        {
-            Background = Theme.Bg,
-            BorderBrush = Theme.Border,
-            BorderThickness = new Thickness(0),
-            Margin = new Thickness(8, 0, 8, 0),
-        };
-        StyleTabControl(tabs);
-
-        // ── Overview ────────────────────────────────────────────
-        var overview = new TabItem { Header = "Overview", Content = _grid };
-
         // ── Charts ──────────────────────────────────────────────
         var stack = new StackPanel { Margin = new Thickness(12, 8, 12, 8) };
         // System RAM heads the stack. It is NOT tied to any GPU: it plots the OS-wide physical
@@ -870,6 +922,16 @@ public class MainWindow : Window
             Percent: true,
             PctValue: true,
             SystemRam: true));
+        // Committed Memory sits right below System RAM. It is OS-wide (not per-GPU) and plots the
+        // commit charge as a percentage of the commit limit (RAM + page file). Same light-blue line
+        // and GiB readout as System RAM (SystemRam flag), fed from the committed ring in UpdateCharts.
+        _specs.Add(new ChartSpec("Committed Memory (%)", "%", 0,
+            s => new List<double>(), // unused: fed from the OS-level committed ring in UpdateCharts
+            Pct: true,
+            Percent: true,
+            PctValue: true,
+            SystemRam: true,
+            Committed: true));
         // Memory Used is a percentage of *this card's own* memory (the total NVML reports for it),
         // so cards with different VRAM sizes share one 0-100 % axis. The same denominator (in MiB)
         // feeds the readout's "(NNNN MiB)" amount, which goes *after* the percentage (PctValue);
@@ -961,38 +1023,6 @@ public class MainWindow : Window
         // Drag-and-drop reorder is handled on each chart panel itself (a panel is a drop target).
         _chartsScroll.SizeChanged += (_, __) => _chartCtl.SetViewportWidth(Math.Max(0, _chartsScroll.ViewportWidth));
         _chartCtl.SetViewportWidth(Math.Max(0, _chartsScroll.ViewportWidth));
-        var chartsTab = new TabItem { Header = "Charts", Content = _chartsScroll };
-
-        tabs.Items.Add(overview);
-        tabs.Items.Add(chartsTab);
-        // Default to the Charts tab on startup (Overview is index 0, Charts is 1).
-        tabs.SelectedIndex = 1;
-
-        return tabs;
-    }
-
-    /// <summary>
-    /// Applies the dark theme to the tab headers. Unselected headers use the muted
-    /// colour; the selected header lights up with the NVIDIA-green accent (matching
-    /// the chart aesthetic) via a trigger.
-    /// </summary>
-    private static void StyleTabControl(TabControl tabs)
-    {
-        var headerStyle = new Style(typeof(TabItem));
-        headerStyle.Setters.Add(new Setter(TabItem.ForegroundProperty, Theme.Muted));
-        headerStyle.Setters.Add(new Setter(TabItem.FontFamilyProperty, Theme.Mono));
-        headerStyle.Setters.Add(new Setter(TabItem.FontSizeProperty, 12.0));
-        headerStyle.Setters.Add(new Setter(TabItem.PaddingProperty, new Thickness(12, 6, 12, 6)));
-
-        var selected = new Trigger
-        {
-            Property = TabItem.IsSelectedProperty,
-            Value = true,
-        };
-        selected.Setters.Add(new Setter(TabItem.ForegroundProperty, Theme.Accent));
-        headerStyle.Triggers.Add(selected);
-
-        tabs.ItemContainerStyle = headerStyle;
     }
 
     // ── one-shot fit-to-content startup sizing ─────────────────────
@@ -1018,37 +1048,28 @@ public class MainWindow : Window
 
         var work = SystemParameters.WorkArea;
 
+        // Size from the charts stack only (the Overview grid is no longer shown).
         double contentW = 0, contentH = 0;
-        MeasureFit(_grid, ref contentW, ref contentH);
         if (_chartsScroll.Content is FrameworkElement chartsStack)
             MeasureFit(chartsStack, ref contentW, ref contentH);
         double w = Math.Clamp(Math.Max(contentW, 900), 720, work.Width - 16);
 
-        // Re-measure at the realised content width (window width minus the tab margins and
-        // the charts viewer's always-reserved 13 px vertical bar) so wrapped header rows
-        // are counted at their true height.
+        // Re-measure at the realised content width (window width minus the stack's 12 px side
+        // margins and the charts viewer's always-reserved 13 px vertical bar) so wrapped header
+        // rows are counted at their true height.
         double contentH2 = 0;
         if (_chartsScroll.Content is FrameworkElement cs)
         {
-            cs.Measure(new Size(Math.Max(400, w - 61), double.PositiveInfinity));
+            cs.Measure(new Size(Math.Max(400, w - 49), double.PositiveInfinity));
             contentH2 = cs.DesiredSize.Height;
         }
 
-        // The real tab-strip height comes from the TabControl template part, not
-        // from item containers (the non-selected ones report a collapsed height).
-        double strip = 34; // fallback tab-strip height
-        if (_tabs.Template is ControlTemplate tpl &&
-            tpl.FindName("PART_HeaderPanel", _tabs) is FrameworkElement hp && hp.ActualHeight > 0)
-        {
-            strip = hp.ActualHeight;
-        }
-
-        // Fixed chrome: window border/frame + title bar + tab strip + header row
-        // (taller of the left header / right device list) + status row + slack.
+        // Fixed chrome: window border/frame + title bar + header row (taller of the left header /
+        // right device list) + status row + slack. There is no tab strip any more (T52), which
+        // reclaims ~34 px of vertical space.
         double chrome = SystemParameters.WindowResizeBorderThickness.Top
             + SystemParameters.WindowResizeBorderThickness.Bottom
             + SystemParameters.WindowCaptionHeight
-            + strip
             + Math.Max(_header.ActualHeight, _devices.ActualHeight)
             + _statusText.ActualHeight
             + 20;

@@ -1,6 +1,6 @@
 <!-- PROJECT_INDEXER:BEGIN
-last_indexed: 2026-11-23 00:20:00
-git_head: 611b879
+last_indexed: 2026-12-02 03:15:00
+git_head: 1b4abfc
 PROJECT_INDEXER:END -->
 
 # nvidia_app — AI Project Map
@@ -380,6 +380,13 @@ No config files / no `appsettings`. Runtime behavior is driven by:
   updating the README to move the charts into "Features".
 
 ## 11. Change Log
+
+- 2026-12-02 — **T51: Committed-memory chart + column, VRAM % column, System RAM rename, pressure coloring** (GUI `SystemMemory.cs`/`MainWindow.cs`; CLI `SystemMemory.cs`/`SmiFormatter.cs`/`FlickerFree.cs`/`Program.cs`; **both release streams** — GUI and CLI closures each changed):
+  - **GUI**: a new **`Committed Memory (%)`** card (spec index 1, right below System RAM) plots OS-wide commit charge (`GlobalMemoryStatusEx`: committed = `ullTotalPageFile − ullAvailPageFile`) as `% of the commit limit`, on its own cap-720 ring `_commitHistory`, single light-blue series under the negative **`CommitSeriesKey (-2)`** (reuses `SeriesBrush`'s any-negative→blue rule). It is a **separate graph** (own ChartSpec, not merged into VRAM) and opens **expanded/visible by default**. `ChartSpec` gained `bool Committed`; `SystemMemory.ReadCommitted()` added (+ shared private `ReadStatus()`); `_runningMax` grew a 100 seed → `{100×7,400,32,2100,1600}` (order: ram, commit, memUsed, util, memUtil, temp, smUtil, power, pcieBw, clock, memClock).
+  - **CLI `SmiFormatter`**: the `Memory` column is renamed **VRAM Memory** (`VRAM`/`Memory` across the two header lines) and now leads with a used percentage like SysRAM — value `NN% used/totalMB` (e.g. `96% 23578/24576MB`), `WMemory` 13→**17**; `SysRAM` column renamed **System RAM** (fits one line, width unchanged); a new **`Commit SysMem`** column (`WCommit=14`) sits after System RAM with value `NN% used/limitGB`.
+  - **CLI pressure coloring**: when `useColor`, GPU use/Mem use/SM/Temp/Fan percentages, the VRAM `% + used MB`, and System RAM / Commit SysMem `% + used` are wrapped in ANSI SGR by load band — **white ≤50, yellow 51-75, orange 76-90 (`38;5;208`), red 91-100** (reset `\x1b[0m`). Only the pressure portion is coloured; the `/total`, `/cap`, `/limit` denominators and clocks/PCIe/Id/Name stay plain. **Power is NOT coloured.** `Format(...)` gained `committedBytes, commitLimitBytes, useColor`; `Program.cs` enables colour only for a real console (`!Console.IsOutputRedirected && FlickerFree.TryEnableVt()`).
+  - **CLI `FlickerFree.DrawCells`**: rewritten to diff in **visible-glyph space** — each cell = optional leading SGR + one visible char, so inline colour codes cost no columns and a value crossing a colour band (different-length escape) never shifts other cells or mis-targets CUP. New helpers `VisibleLength`, `PadVisible`, `ReadCell`, `FlushRun`; `ClampWidth` is now SGR-aware.
+  - Build **0/0**; verified live: `--print` table rectangular with the new columns/values, colour bytes confirmed emitted around `% + used` only (via reflection), GUI launches responsive with the Committed Memory card visible.
 
 - 2026-11-23 — **T47: CLI renamed NvmlTest → NvidiaMonitor CLI**: project folder `src/NvmlTest` →
   `src/NvidiaMonitor.Cli`, csproj `NvidiaMonitorCli.csproj`, assembly/exe/zip prefix `NvidiaMonitorCli`

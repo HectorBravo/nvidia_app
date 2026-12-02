@@ -60,17 +60,72 @@ public static class FlickerFree
     private static string[] SplitLines(string frame) =>
         frame.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
 
-    /// <summary>Clamp a line to the visible width so it never auto-wraps (wrap =
-    /// extra physical rows that break row math and cause scroll flicker).</summary>
+    /// <summary>Number of visible columns in a line (escape sequences excluded).</summary>
+    private static int VisibleLength(string s)
+    {
+        int n = 0;
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] == '\u001b')
+            {
+                int j = i + 1;
+                if (j < s.Length && s[j] == '[')
+                {
+                    j++;
+                    while (j < s.Length && !(s[j] >= 'm' && s[j] <= '~')) j++; // scan to final byte
+                    if (j < s.Length && s[j] == 'm') { i = j; continue; }       // SGR — not visible
+                }
+            }
+            n++;
+        }
+        return n;
+    }
+
+    /// <summary>Clamp a line to the console's visible width so it never auto-wraps (wrap =
+    /// extra physical rows that break row math and cause scroll flicker). Keeps every SGR
+    /// sequence intact and truncates only visible cells.</summary>
     private static string ClampWidth(string line)
     {
         int max;
-        try { max = Console.WindowWidth - 1; } catch { max = line.Length; }
+        try { max = Console.WindowWidth - 1; } catch { max = VisibleLength(line); }
         if (max < 1) max = 1;
-        return line.Length <= max ? line : line[..max];
+
+        var sb = new StringBuilder(line.Length);
+        int vis = 0;
+        for (int i = 0; i < line.Length && vis < max;)
+        {
+            if (line[i] == '\u001b')
+            {
+                int j = i + 1;
+                bool isSgr = j < line.Length && line[j] == '[';
+                if (isSgr)
+                {
+                    j++;
+                    while (j < line.Length && !(line[j] >= 'm' && line[j] <= '~')) j++;
+                    if (j < line.Length && line[j] == 'm')
+                    {
+                        sb.Append(line, i, j - i + 1); // emit the whole escape, no visible cost
+                        i = j + 1;
+                        continue;
+                    }
+                }
+            }
+            sb.Append(line[i]);
+            vis++;
+            i++;
+        }
+        return sb.ToString();
     }
 
-    // Retained grid for the cell diff.
+    /// <summary>Right-pad a line with blank cells to the target VISIBLE width, leaving any
+    /// trailing SGR codes in place (they cost no columns).</summary>
+    private static string PadVisible(string s, int visibleWidth)
+    {
+        int pad = visibleWidth - VisibleLength(s);
+        return pad <= 0 ? s : s + new string(' ', pad);
+    }
+
+    // Retained grid for the cell diff (raw, escape-inclusive lines).
     private static string[] _cellPrev = Array.Empty<string>();
     private static bool _cellStarted;
 
@@ -91,12 +146,12 @@ public static class FlickerFree
     public static void DrawCells(string frame)
     {
         var rawLines = SplitLines(frame).Select(ClampWidth).ToList();
-        var curMax = rawLines.Count > 0 ? rawLines.Max(l => l.Length) : 0;
-        var prevMax = _cellStarted && _cellPrev.Length > 0 ? _cellPrev.Max(l => l.Length) : 0;
+        var curMax = rawLines.Count > 0 ? rawLines.Max(VisibleLength) : 0;
+        var prevMax = _cellStarted && _cellPrev.Length > 0 ? _cellPrev.Max(VisibleLength) : 0;
         var maxLen = Math.Max(curMax, prevMax);
         if (maxLen == 0) return;
 
-        var lines = rawLines.Select(l => l.PadRight(maxLen)).ToList();
+        var lines = rawLines.Select(l => PadVisible(l, maxLen)).ToList();
 
         var sb = new StringBuilder();
         sb.Append(HideCursor);
@@ -121,26 +176,56 @@ public static class FlickerFree
         var rows = Math.Max(lines.Count, _cellPrev.Length);
         for (var r = 0; r < rows; r++)
         {
-            // Both sides padded to the shared maxLen so columns a wider value used but
-            // the narrower one no longer fills are compared (digit vs ' ') and erased.
-            var oldLine = (r < _cellPrev.Length ? _cellPrev[r] : string.Empty).PadRight(maxLen);
-            var newLine = (r < lines.Count ? lines[r] : string.Empty).PadRight(maxLen);
-            if (oldLine == newLine) continue; // identical row — touch nothing
+            // Compare the two lines in visible space. If ANY visible cell differs, repaint
+            // the WHOLE row with its correct escapes rather than emitting partial runs: a
+            // run-based diff cannot re-emit the escape state that opens mid-token, so it
+            // leaks color and mis-targets CUP (the overlap you saw under load). Repainting
+            // only rows whose visible content actually changed is still flicker-free — the
+            // many unchanged rows are left untouched.
+            var oldLine = PadVisible(r < _cellPrev.Length ? _cellPrev[r] : string.Empty, maxLen);
+            var newLine = PadVisible(r < lines.Count ? lines[r] : string.Empty, maxLen);
 
-            var c = 0;
-            while (c < maxLen)
-            {
-                while (c < maxLen && oldLine[c] == newLine[c]) c++; // skip equal cells
-                if (c >= maxLen) break;
-                var start = c;
-                while (c < maxLen && oldLine[c] != newLine[c]) c++; // grow changed run
-                sb.Append(Esc + "[" + (r + 1) + ";" + (start + 1) + "H"); // CUP to run
-                sb.Append(newLine.Substring(start, c - start));            // only the run
-            }
+            if (VisibleEqual(oldLine, newLine)) continue;
+
+            sb.Append(Esc + "[" + (r + 1) + ";1H");
+            sb.Append(newLine);
         }
 
         _cellPrev = lines.ToArray();
         Console.Write(sb.ToString());
+    }
+
+    /// <summary>True when two escape-bearing lines render the same visible glyphs in the
+    /// same order, ignoring SGR codes (which cost no columns). Used to decide whether a
+    /// row needs repainting at all.</summary>
+    private static bool VisibleEqual(string a, string b)
+    {
+        int i = 0, j = 0;
+        while (true)
+        {
+            SkipSgr(a, ref i);
+            SkipSgr(b, ref j);
+            char ca = i < a.Length ? a[i] : '\0';
+            char cb = j < b.Length ? b[j] : '\0';
+            if (ca != cb) return false;
+            if (ca == '\0') return true; // both exhausted together
+            i++; j++;
+        }
+    }
+
+    private static void SkipSgr(string s, ref int i)
+    {
+        while (i < s.Length && s[i] == '\u001b')
+        {
+            int k = i + 1;
+            if (k < s.Length && s[k] == '[')
+            {
+                k++;
+                while (k < s.Length && !(s[k] >= 'm' && s[k] <= '~')) k++;
+                if (k < s.Length && s[k] == 'm') { i = k + 1; continue; }
+            }
+            break; // not a well-formed SGR: stop skipping, let the caller see the char
+        }
     }
 
     /// <summary>Restore the console on exit (cursor visible) and forget the retained
@@ -149,6 +234,9 @@ public static class FlickerFree
     {
         _cellStarted = false;
         _cellPrev = Array.Empty<string>();
+        // Drop any residual colour so the terminal returns to its regular default foreground,
+        // then restore the visible cursor.
+        try { Console.Write(Esc + "[0m"); } catch { }
         try { Console.Write(ShowCursor); } catch { }
     }
 }
