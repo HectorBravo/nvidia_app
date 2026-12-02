@@ -4,6 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
+| 03-12-2026 01:04:06 | [T55: CLI — repaint the whole --watch feed on console resize](#task-t55-cli--repaint-the-whole--watch-feed-on-console-resize) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/5 | 10m | none |
 | 02-12-2026 06:53:24 | [T54: GUI window-placement memory (multi-monitor) + GUI update tag-compare fix + independent gui/cli GitHub release channels](#task-t54-gui-window-placement-memory-multi-monitor--gui-update-tag-compare-fix--independent-juicli-github-release-channels) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 8/8 | 40m | none |
 | 02-12-2026 05:57:54 | [T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)](#task-t53-register-the-nvidiamonitor-gui-with-the-windows-restart-manager-auto-relaunch-after-reboot) | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">feat</span> | 5/6 | 15m | none |
 | 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 10/10 | 25m | none |
@@ -44,6 +45,41 @@
 > 31 completed task(s) - [View completed tasks](#completed-tasks)
 
 ---
+---
+
+## Task T55: CLI — repaint the whole --watch feed on console resize
+
+- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Type**: <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
+- **Created**: 03-12-2026 01:04:06
+- **Last Updated**: 03-12-2026 01:04:06
+- **Time Spent**: 10m
+- **Branch**: `fix/ai-cli-repaint-on-resize`
+- **Commit(s)**: pending
+- **Blockers**: none
+- **Findings & Notes**:
+  - Symptom: resizing the terminal during `--watch` garbled the feed / left stale cells.
+  - Root cause: `FlickerFree.DrawCells` paints once, then only rewrites changed rows using **absolute CUP** (`ESC[row;1H`), assuming the anchored coordinate system and width never change and the screen is never wiped after the first frame. A resize breaks all three: the host reflows/scrolls the buffer (row→line mapping invalid), the retained `_cellPrev` grid is old-width, and cells painted wider than the new width become ghost columns (no `ESC[2J` is emitted after frame 1).
+  - Fix (Option A, chosen): cache console `WindowWidth/WindowHeight`; on any change set `_cellStarted=false` so `DrawCells` takes its existing first-frame path (full `ClearScreen` + home + repaint every row at fresh coords). Reads guarded (redirected output → `(-1,-1)`, never a spurious reset). Reacts within one watch tick (≤ interval).
+
+### Subtasks / Plan
+- [x] Subtask 1 — `FlickerFree`: cache console W/H + `CurrentConsoleSize()` guard; force full repaint on change in `DrawCells`
+- [x] Subtask 2 — `Reset()` clears the geometry cache
+- [x] Subtask 3 — build clean + `--print` smoke; publish to `bin/NvidiaMonitorCli` for the live test
+- [x] Subtask 4 — user confirmed `--watch` repaints cleanly on resize (works as expected)
+- [ ] Subtask 5 — merge to main + `cli/` release + final task-log update
+
+### Full Context Notes for AI Agents
+> Repo HectorBravo/nvidia_app (`main` @ 3b18154 at task start). Windows, PowerShell, .NET 8, non-admin. `bin/` git-ignored.
+>
+> File: `src/NvidiaMonitor.Cli/FlickerFree.cs` (only file changed). Added `_lastWidth/_lastHeight` + `CurrentConsoleSize()` (try `Console.WindowWidth/Height`, catch → `(-1,-1)`). Top of `DrawCells`: `var (curW,curH)=CurrentConsoleSize(); if (_cellStarted && (curW!=_lastWidth||curH!=_lastHeight)) _cellStarted=false; _lastWidth=curW; _lastHeight=curH;`. `Reset()` resets both to -1. First-frame path (`_cellStarted==false`) already does `ClearScreen` (ESC[2J ESC[H) + repaint all rows, so reset is all that's needed.
+>
+> Watch loop: `src/NvidiaMonitor.Cli/Program.cs` ~214-289 (single `Console.Clear` anchor, `HideCursorLive`, loop builds frame + `FlickerFree.DrawCells`, `Task.Delay` interval).
+>
+> Prev cli release = `cli/20261202_0457`. Release via `release.ps1 --merge <base=3b18154> <newmerge>` → only cli closure (FlickerFree) changed → cli released, gui skipped. Release body must follow hector-git_usage Rule 6: single-component → `## NvidiaMonitorCli changes` / `### 🐛 Fixes` (no Common section; it touches only cli). release.ps1 emits an older plain `## What's changed`; patch the notes to Rule 6 via `gh release edit ... --notes-file`.
+>
+> Next: commit (AI env-only identity) → merge → release → Rule-6 body → final log → delete AI branch.
+
 ---
 
 ## Task T54: GUI window-placement memory (multi-monitor) + GUI update tag-compare fix + independent gui/cli GitHub release channels
