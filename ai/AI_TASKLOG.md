@@ -49,8 +49,8 @@
 - **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
 - **Type**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
 - **Created**: 02-12-2026 03:29:29
-- **Last Updated**: 02-12-2026 03:54:26
-- **Time Spent**: 30m
+- **Last Updated**: 02-12-2026 04:03:00
+- **Time Spent**: 55m
 - **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color) (follow-up to T51, same PR #26)
 - **Commit(s)**: pending
 - **Blockers**: none
@@ -83,6 +83,7 @@
 - [x] Subtask 4 — GUI `MainWindow.OnLayoutUpdated`: size from charts only, remove tab-strip chrome.
 - [ ] Subtask 5 — Build (0/0 ✅) + real-terminal screenshot verification of CLI alignment/colors (✅ for CLI; GUI screenshot pending user consent to relaunch).
 - [x] Subtask 6 — `FlickerFree.DrawCells`: replace run-based diff with whole-row repaint (fixes watch-mode overlap + leaked `[7m`/`[0m` under load); remove dead `FlushRun`/`ReadCell`; verified byte-level via throwaway harness.
+- [x] Subtask 7 — **REAL root cause** of the persistent garbling: every colored helper (`ColorPctL`/`ColorTemp`/`VramMemory`/`SysRam`/`Commit`) appended `CReset` unconditionally, so the ≤50 default band emitted an **orphan `\x1b[0m`** with no preceding colour → terminals echo stray fragments + corrupt cell alignment. Fix: emit code+reset ONLY when `BandColor(...)` is non-empty; default band is now byte-clean. Verified via in-process harness feeding real `SmiFormatter.Format(useColor:true)` through `FlickerFree.DrawCells`: LEAKS=0, all columns aligned, ≤50 cells carry zero escape bytes.
 
 ### Full Context Notes for AI Agents
 
@@ -93,6 +94,8 @@
 - **GUI layout after change**: `_root` rows = headerRow(0) / `_chartsScroll`(1, star) / `_statusText`(2). No `TabControl`. `_grid` still built+fed but not in the visual tree; excluded from `MeasureFit`.
 - **Terminal-safety rule (user)**: when launching apps for verification, capture `$proc.Id` and kill ONLY that PID. Never `Stop-Process -Name <app>` broadly — it closes the user's own windows.
 - **FlickerFree watch diff (post-fix)**: `DrawCells` now does whole-row repaint (`VisibleEqual` + `SkipSgr` helpers). First frame = clear+home+all rows; later frames emit `\x1b[row;1H`+full line only for rows whose VISIBLE glyphs changed. Dead code `FlushRun`/`ReadCell` removed. This is the file to edit if watch-mode artifacts ever reappear.
+- **Orphan-reset fix (subtask 7)**: in `SmiFormatter`, the ≤50 band (`CDefault=""`) previously still emitted `+ CReset`. Now all five colored helpers do `var code = BandColor(...); return code.Length==0 ? plain : code + value + CReset;`. This was the actual cause of the `[7m`/`39m`-style garbage the user kept seeing (a running stale binary from 03:27 also masked earlier fixes).
+- **Publish lock**: republishing to `bin\NvidiaMonitorCli\` fails while a `--watch` instance holds the DLL. Do NOT kill the user's process — ask them to Ctrl-C it, then re-run publish + `release.ps1`.
 
 ---
 

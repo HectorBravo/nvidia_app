@@ -209,8 +209,11 @@ public static class SmiFormatter
         var text = Pct(v);
         if (!useColor || v < 0) return text.PadLeft(width);
         // Pad the visible field first, then wrap only the coloured value (pad stays default fg).
+        // Only emit an SGR + reset when the band actually has a colour — the ≤50 band is the
+        // console default and must stay byte-clean (no orphan "\x1b[0m" that terminals echo).
         var pad = new string(' ', Math.Max(0, width - text.Length));
-        return pad + BandColor(v) + text + CReset;
+        var code = BandColor(v);
+        return code.Length == 0 ? pad + text : pad + code + text + CReset;
     }
 
     /// <summary>Temperature cell ("30°C") right-aligned to <paramref name="width"/>, coloured by its
@@ -220,7 +223,8 @@ public static class SmiFormatter
         var text = TempVal(v);
         if (!useColor || v < 0) return text.PadLeft(width);
         var pad = new string(' ', Math.Max(0, width - text.Length));
-        return pad + BandColor(v) + text + CReset;
+        var code = BandColor(v);
+        return code.Length == 0 ? pad + text : pad + code + text + CReset;
     }
 
     /// <summary>Percentage: "34%" or N/A for negative sentinel.</summary>
@@ -259,7 +263,8 @@ public static class SmiFormatter
         if (!useColor) return $"{pct}% {used}/{total}MB".PadLeft(width);
         // Colour the "NN% used" pressure portion; leave "/totalMB" uncoloured. Pad to visible width.
         var pad = new string(' ', Math.Max(0, width - VisibleWidth($"{pct}% {used}/{total}MB")));
-        return pad + BandColor(pct) + $"{pct}% {used}" + CReset + $"/{total}MB";
+        var code = BandColor(pct);
+        return code.Length == 0 ? pad + $"{pct}% {used}" + $"/{total}MB" : pad + code + $"{pct}% {used}" + CReset + $"/{total}MB";
     }
 
     /// <summary>Bytes → MB (integer). Invariant culture so no thousands/comma separator is ever emitted.</summary>
@@ -280,7 +285,8 @@ public static class SmiFormatter
         var total = Gb(totalBytes);
         if (!useColor) return $"{pct}% {used}/{total}GB".PadLeft(width);
         var pad = new string(' ', Math.Max(0, width - VisibleWidth($"{pct}% {used}/{total}GB")));
-        return pad + BandColor(pct) + $"{pct}% {used}" + CReset + $"/{total}GB";
+        var code = BandColor(pct);
+        return code.Length == 0 ? pad + $"{pct}% {used}" + $"/{total}GB" : pad + code + $"{pct}% {used}" + CReset + $"/{total}GB";
     }
 
     /// <summary>
@@ -298,7 +304,8 @@ public static class SmiFormatter
         var limit = Gb(commitLimitBytes);
         if (!useColor) return $"{pct}% {used}/{limit}GB".PadLeft(width);
         var pad = new string(' ', Math.Max(0, width - VisibleWidth($"{pct}% {used}/{limit}GB")));
-        return pad + BandColor(pct) + $"{pct}% {used}" + CReset + $"/{limit}GB";
+        var code = BandColor(pct);
+        return code.Length == 0 ? pad + $"{pct}% {used}" + $"/{limit}GB" : pad + code + $"{pct}% {used}" + CReset + $"/{limit}GB";
     }
 
     /// <summary>
