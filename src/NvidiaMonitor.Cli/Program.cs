@@ -124,6 +124,9 @@ var updater = new UpdateService();
 if (update && !print && !probe)
 {
     Console.WriteLine($"Build: {UpdateService.BuildStamp:yyyy-MM-dd HH:mm}");
+    // Always show the install folder this build lives in (the folder --update overwrites in
+    // place) so it is visible for every outcome — up-to-date, no-identity, or updated.
+    Console.WriteLine($"Install folder (this build): {UpdateService.InstallDirectory}");
     var progress = new Progress<string>(Console.WriteLine);
     try
     {
@@ -139,8 +142,11 @@ if (update && !print && !probe)
         }
 
         Console.WriteLine($"New version available: {info.Tag} ({info.ZipName})");
+        // Show exactly which install folder will be overwritten in place (the folder this
+        // executable physically lives in), so --update is transparent about what it touches.
+        Console.WriteLine($"Replaced in place: {UpdateService.InstallDirectory}");
         await updater.DownloadAndApplyAsync(info, progress);
-        Console.WriteLine("Update staged — the files are replaced once this process exits.");
+        Console.WriteLine($"Update staged in {UpdateService.InstallDirectory} — files replaced once this process exits.");
         Console.WriteLine("Run NvidiaMonitorCli.exe again when it finishes to use the new version.");
         return 0;
     }
