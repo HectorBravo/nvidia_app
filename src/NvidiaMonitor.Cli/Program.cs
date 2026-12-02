@@ -89,14 +89,23 @@ if (!print && !probe && !update || unknown.Count > 0)
 try { Console.ResetColor(); } catch (Exception) { }
 try { Console.Out.Write("\u001b[0m"); } catch (Exception) { }
 
-// Blue console text, restored afterwards — used only for the update notice.
+// Light-blue console text matching the dashboard's update banner (#58a6ff = 88,166,255),
+// restored afterwards — used only for the update notice. Emits a 24-bit truecolour SGR when
+// VT is available (exact GUI colour); otherwise falls back to the closest console palette
+// entry (DarkCyan ≈ light blue). Redirected output stays plain text.
 static void WriteBlueLine(string message)
 {
     var previous = Console.ForegroundColor;
+    bool vt = FlickerFree.TryEnableVt() && !Console.IsOutputRedirected;
     try
     {
-        Console.ForegroundColor = ConsoleColor.Blue;
-        Console.WriteLine(message);
+        if (vt)
+            Console.WriteLine("\u001b[38;2;88;166;255m" + message + "\u001b[0m");
+        else
+        {
+            Console.ForegroundColor = ConsoleColor.DarkCyan;
+            Console.WriteLine(message);
+        }
     }
     catch (Exception)
     {
@@ -251,7 +260,11 @@ try
 
             frame = headerLine + "\n" + SmiFormatter.Format(snap, ramUsed, ramTotal, commitCharge, commitLimit, UpdateService.BuildTag, useColor);
             if (updateInfo is not null)
-                frame += "\n" + $"New version available: {updateInfo.Tag} ({updateInfo.ZipName}) — run: NvidiaMonitorCli --update";
+            {
+                // Light-blue (#58a6ff) like the dashboard's update banner; plain when colours are off.
+                var notice = $"New version available: {updateInfo.Tag} ({updateInfo.ZipName}) — run: NvidiaMonitorCli --update";
+                frame += "\n" + (useColor ? "\u001b[38;2;88;166;255m" + notice + "\u001b[0m" : notice);
+            }
             FlickerFree.DrawCells(frame);
         }
         catch (Exception ex) // NVML hiccup: warn on stderr, keep going; next tick retries

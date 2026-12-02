@@ -49,8 +49,8 @@
 - **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
 - **Type**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
 - **Created**: 02-12-2026 03:29:29
-- **Last Updated**: 02-12-2026 04:50:00
-- **Time Spent**: 130m
+- **Last Updated**: 02-12-2026 04:58:00
+- **Time Spent**: 140m
 - **Branch**: [`feat/ai-cli-committed-memory-and-pressure-color`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-cli-committed-memory-and-pressure-color) (follow-up to T51, same PR #26)
 - **Commit(s)**: pending
 - **Blockers**: none
@@ -91,6 +91,7 @@
 - [x] Subtask 12 — CLI table banner `Build:` now shows COMPILE time as a release tag, not the stale embedded release identity. Added `UpdateService.BuildTag => "cli/" + BuildStamp.ToString("yyyyMMdd_HHmm")` (BuildStamp = dll LastWriteTime, same source as the top Build line and what release.ps1 stamps). Both `SmiFormatter.Format` call sites in Program.cs now pass `BuildTag` instead of `CurrentReleaseTag`. Verified live: banner prints `cli/20261202_0435` matching the top `Build: 2026-12-02 04:35`; will equal the GitHub release tag at publish.
 - [x] Subtask 13 — Make manual builds show a fresh stamp (root cause of "banner doesn't change on new exe"): a file copy preserves the source LastWriteTime, so plain `dotnet publish` into `bin\` can leave an OLD stamp even after recompiling; only `release.ps1` re-stamped. Added the same one-line stamp to `build_executables.bat` for BOTH apps (set published dll/exe LastWriteTime = now after each publish). Verified end-to-end: publish+stamp advanced the banner `cli/20261202_0437 → _0438`.
 - [x] Subtask 14 — CLI update notice now triggers on "different from latest release" (like the GUI), not just embedded-name mismatch. Changed `UpdateService.IsNewerRelease(newestTag, newestZipName)` to compare this build's compile-time tag (`BuildTag`) against the newest `cli/` release **tag** (different ⇒ offer, older or newer); zip-name comparison kept as fallback when the tag is empty/unparseable. Removed the `if (ReleaseZipName.Length == 0) return null;` dev-build suppression in `CheckAsync` so a locally-built binary (no embedded releaseinfo.txt) still notifies — identity is now compile time, always present. Verified live: freshly-built bin shows banner `cli/20261202_0444` + blue notice `New version available: cli/20261123_1307 … run: NvidiaMonitorCli --update`.
+- [x] Subtask 15 — Update notice now prints LIGHT BLUE matching the GUI banner (#58a6ff). `WriteBlueLine` (--print) emits truecolor SGR `\x1b[38;2;88;166;255m…\x1b[0m` when VT is available, else falls back to `ConsoleColor.DarkCyan`; redirected output stays plain. The --watch notice line (built into the frame) wraps in the same SGR when `useColor`. Both emit sites verified in source; notice confirmed present live.
 
 ### Full Context Notes for AI Agents
 
