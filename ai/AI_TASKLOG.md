@@ -57,7 +57,7 @@
 - **Last Updated**: 03-12-2026 02:52:00
 - **Time Spent**: 12m
 - **Branch**: `chore/ai-release-mark-latest` (merged into main, then deleted)
-- **Commit(s)**: pending (docs + chore + merge filled below after push)
+- **Commit(s)**: [fc63034](https://github.com/HectorBravo/nvidia_app/commit/fc63034) (docs), [9b1e3ac](https://github.com/HectorBravo/nvidia_app/commit/9b1e3ac) (chore), merge [2132a1d](https://github.com/HectorBravo/nvidia_app/commit/2132a1d)
 - **Blockers**: none
 - **Findings & Notes**:
   - Symptom the user saw: on the GitHub releases page an **older gui release sat above the newest cli**, and the "Latest" badge never moved. Cause = `release.ps1` created every release with `--latest=false`, so GitHub's single global "Latest" badge stayed frozen on the first badged release and the page ordering looked wrong.
