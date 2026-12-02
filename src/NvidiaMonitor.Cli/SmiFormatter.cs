@@ -82,7 +82,7 @@ public static class SmiFormatter
         sb.Append(Spaces(WSm)).Append(Spaces(Sep));
         sb.Append(Spaces(WTemp)).Append(Spaces(Sep));
         sb.Append(Spaces(WPower)).Append(Spaces(Sep));
-        sb.Append(PadL("VRAM Memory", WMemory)).Append(Spaces(Sep));
+        sb.Append(Spaces(WMemory)).Append(Spaces(Sep));
         sb.Append(PadL("Mem", WMemClk)).Append(Spaces(Sep));
         sb.Append(Spaces(WFan)).Append(Spaces(Sep));
         sb.Append(Spaces(WSysRam)).Append(Spaces(Sep));
@@ -91,13 +91,13 @@ public static class SmiFormatter
         sb.AppendLine();
 
         sb.Append(Pad("Id", WIdx)).Append(Spaces(Sep));
-        sb.Append(Pad("Name", WName)).Append(Spaces(Sep));
+        sb.Append(PadL("Name", WName)).Append(Spaces(Sep));
         sb.Append(PadL("use", WUtil)).Append(Spaces(Sep));
         sb.Append(PadL("use", WMemUtil)).Append(Spaces(Sep));
         sb.Append(PadL("SM", WSm)).Append(Spaces(Sep));
         sb.Append(PadL("Temp", WTemp)).Append(Spaces(Sep));
         sb.Append(PadL("Power", WPower)).Append(Spaces(Sep));
-        sb.Append(Spaces(WMemory)).Append(Spaces(Sep));
+        sb.Append(PadL("VRAM Memory", WMemory)).Append(Spaces(Sep));
         sb.Append(PadL("Clock", WMemClk)).Append(Spaces(Sep));
         sb.Append(PadL("Fan", WFan)).Append(Spaces(Sep));
         sb.Append(PadL("System RAM", WSysRam)).Append(Spaces(Sep));

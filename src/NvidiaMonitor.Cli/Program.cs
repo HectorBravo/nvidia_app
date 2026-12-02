@@ -234,9 +234,6 @@ try
 
         // Build the full frame (header + table + optional update notice) and paint
         // it with the cell-level diff renderer.
-        var headerLine =
-            $"NvidiaMonitor CLI --watch (every {interval.Value.ToString("0.##", CultureInfo.InvariantCulture)}s) — Ctrl-C to stop";
-
         string frame;
         try
         {
@@ -245,6 +242,13 @@ try
             var (commitCharge, commitLimit) = SystemMemory.ReadCommitted(); // likewise machine-wide
             // VT is already on for --watch; colour unless output was redirected to a file/pipe.
             bool useColor = !Console.IsOutputRedirected;
+
+            // The "Ctrl-C to stop" hint is highlighted yellow (same code as SmiFormatter's yellow
+            // band); left plain when colours are off so redirected output stays clean.
+            var stopHint = useColor ? "\u001b[93mCtrl-C to stop\u001b[0m" : "Ctrl-C to stop";
+            var headerLine =
+                $"NvidiaMonitor CLI --watch (every {interval.Value.ToString("0.##", CultureInfo.InvariantCulture)}s) — {stopHint}";
+
             frame = headerLine + "\n" + SmiFormatter.Format(snap, ramUsed, ramTotal, commitCharge, commitLimit, UpdateService.CurrentReleaseTag, useColor);
             if (updateInfo is not null)
                 frame += "\n" + $"New version available: {updateInfo.Tag} ({updateInfo.ZipName}) — run: NvidiaMonitorCli --update";
