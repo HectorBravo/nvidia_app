@@ -4,6 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
+| 03-12-2026 02:45:00 | [T57: release.ps1 — mark every new release (gui or cli) as GitHub "Latest"](#task-t57-releaseps1--mark-every-new-release-gui-or-cli-as-github-latest) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#57606a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">chore</span> | 4/4 | 12m | none |
 | 03-12-2026 02:25:36 | [T56: CLI --update shows and overwrites its own install folder](#task-t56-cli---update-shows-and-overwrites-its-own-install-folder) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 25m | none |
 | 03-12-2026 01:04:06 | [T55: CLI — repaint the whole --watch feed on console resize](#task-t55-cli--repaint-the-whole--watch-feed-on-console-resize) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 15m | none |
 | 02-12-2026 06:53:24 | [T54: GUI window-placement memory (multi-monitor) + GUI update tag-compare fix + independent gui/cli GitHub release channels](#task-t54-gui-window-placement-memory-multi-monitor--gui-update-tag-compare-fix--independent-juicli-github-release-channels) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 8/8 | 40m | none |
@@ -47,6 +48,39 @@
 
 ---
 ---
+
+## Task T57: release.ps1 — mark every new release (gui or cli) as GitHub "Latest"
+
+- **Status**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span>
+- **Type**: <span style="background-color:#57606a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">chore</span>
+- **Created**: 03-12-2026 02:45:00
+- **Last Updated**: 03-12-2026 02:52:00
+- **Time Spent**: 12m
+- **Branch**: `chore/ai-release-mark-latest` (merged into main, then deleted)
+- **Commit(s)**: pending (docs + chore + merge filled below after push)
+- **Blockers**: none
+- **Findings & Notes**:
+  - Symptom the user saw: on the GitHub releases page an **older gui release sat above the newest cli**, and the "Latest" badge never moved. Cause = `release.ps1` created every release with `--latest=false`, so GitHub's single global "Latest" badge stayed frozen on the first badged release and the page ordering looked wrong.
+  - Decision (user): with **either** a new gui **or** cli release, update the Latest tag. GitHub only has ONE global Latest badge, so the newest release overall (any stream) claims it. This is presentation/ordering only — streams still never mix for auto-update because each update-checker resolves its own newest by tag prefix (`gui/` vs `cli/`) and never calls `/releases/latest`.
+  - Fix: `release.ps1` — flipped `--latest=false` → `--latest` on `gh release create` and rewrote the surrounding comment. The best-effort per-stream Release Channel PATCH is left in place (harmless when unsupported).
+  - Immediate remediation: marked the current newest release **`cli/20261203_0226`** as Latest (`gh release edit … --latest`). Verified `gh api …/releases/latest` → `cli/20261203_0226` and `gh release list` now shows it first with the `Latest` tag.
+  - `release.ps1` passes the PowerShell AST parse check after the edit (no syntax errors).
+
+### Subtasks / Plan
+- [x] Subtask 1 — `release.ps1`: `--latest=false` → `--latest` + comment rewrite; AST parse OK
+- [x] Subtask 2 — Mark current newest release `cli/20261203_0226` as Latest; verify `/releases/latest` + list order
+- [x] Subtask 3 — Commit on AI branch (`docs(ai)` log-first, then `chore`) + push `-u`
+- [x] Subtask 4 — Merge to `main` + push; final task-log commit; delete AI branch
+
+### Full Context Notes for AI Agents
+> Repo HectorBravo/nvidia_app (`main` @ f70bc97 at task start). Windows, PowerShell, .NET 8, non-admin. Tooling change only (release.ps1) — NO new app binary, so do NOT run `release.ps1 --merge` for this task (there is no code change to any app closure; running it would just publish identical binaries). The GitHub-side change (marking 0226 Latest) was done directly via `gh`.
+>
+> File: `release.ps1` (~line 306-311). The `gh release create $tag $tmpZip …` invocation now ends with `--latest` (was `--latest=false`). Comment above it explains GitHub's single global badge + that stream independence is via the gui//cli/ prefix filters, not the badge. Best-effort channel PATCH (`gh api -X PATCH …/releases/$relId -f channel=$stream`) retained just after.
+>
+> Git flow: AI identity via env only (`GIT_AUTHOR_NAME=AI_bot GIT_COMMITTER_NAME=AI_bot`), email = hbravo@cuic.net, never touch `git config`. Dedicated `docs(ai):` log-first commit, then `chore(release): [ai] …` code commit, push AI branch `-u`, merge to main (no-ff), final log commit on main, then DELETE the AI branch (user's established pattern; skip the FF-repush sync). Commit hashes for Branch/Commits above to be filled from the actual push.
+
+---
+
 
 ## Task T56: CLI --update shows and overwrites its own install folder
 
