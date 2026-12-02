@@ -63,6 +63,7 @@
   - The swap helper already targeted the assembly folder, but it was inline and never shown. Fix = single source of truth `UpdateService.InstallDirectory` (assembly location → `Environment.ProcessPath` dir → CWD fallback), used BOTH by the printed messages and `appDir` in `DownloadAndApplyAsync`, so what is shown is exactly what the helper overwrites.
   - `--update` now prints the install folder at the START (every outcome) and again on the apply path ("Replaced in place: …", "Update staged in …").
   - Verified isolated: launched from `C:\temp` copy with CWD ≠ its folder → printed the copy's own folder and replaced it in place to the newest `cli/` release.
+  - **Release consolidation (follow-up)**: today briefly had two cli releases minutes apart (`cli/20261203_0105` resize + `cli/20261203_0226` install-folder). Deleted the older `cli/20261203_0105` (release + tag) and folded both fixes onto the newest `cli/20261203_0226` (built from post-merge `main`, so it already carries both). Update path unaffected (newest `cli/` tag = 0226).
 
 ### Subtasks / Plan
 - [x] Subtask 1 — `UpdateService.InstallDirectory` single source; helper `appDir` uses it
