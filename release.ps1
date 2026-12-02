@@ -296,17 +296,19 @@ foreach ($stream in $releaseApps) {
         Set-Content -LiteralPath $notesFile -Value $footer -Encoding utf8
     }
 
-    # Independent per-stream release: never claim GitHub's single global "Latest" badge
-    # (a gui and a cli release cannot both be "Latest"). The two update-checkers already
-    # resolve their own newest by tag prefix (gui/ vs cli/), so the streams never mix; we
-    # additionally try to tag each release with a per-stream GitHub Release Channel
-    # (gui / cli) so the web UI shows an independent "latest" per stream. Channel support
-    # is best-effort: if the account/repo doesn't have release channels, we warn and keep
-    # the release, which is already stream-independent via its tag + the client filter.
+    # GitHub has a single global "Latest" badge. Every new release (gui OR cli) claims it,
+    # so the releases page always shows the genuinely newest published build on top (an
+    # older release being badged over a newer one is what previously looked wrong). The two
+    # streams still never mix for auto-update: each update-checker resolves its own newest
+    # by tag prefix (gui/ vs cli/), so the shared badge is presentation/ordering only.
+    # We additionally *attempt* a per-stream GitHub Release Channel (gui / cli) so the web
+    # UI can later show an independent latest per stream; that is best-effort — if the
+    # account/repo lacks release channels we warn and keep the release, which is already
+    # stream-independent via its tag + the client's prefix filter.
     gh release create $tag $tmpZip `
         --title "$($app.name) - built $dateDisp" `
         --notes-file $notesFile `
-        --latest=false
+        --latest
     if ($LASTEXITCODE -ne 0) { Write-Host "RELEASE FAILED for $tag" -ForegroundColor Red; exit 1 }
 
     # Best-effort: assign this release to its stream's channel (gui / cli).
