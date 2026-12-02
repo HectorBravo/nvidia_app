@@ -15,11 +15,12 @@ namespace HectorBravo.Nvidia.Monitor;
 /// request, downloads + applies the update (one-click auto-update).
 ///
 /// Release tags are produced by release.ps1 as "gui/&lt;yyyyMMdd_HHmm&gt;" — the
-/// compile date (LastWriteTime) of the published exe, which is exactly what the
-/// GUI header prints. So "is there a newer build" = does a GitHub release with
-/// THIS app's exact compile-date tag exist whose zip asset was uploaded after
-/// our local exe was built. If it was, our copy is a stale/older compile of the
-/// same (or earlier) commit and updating is safe + correct.
+/// compile date stamped into the published assembly, which is exactly what the GUI
+/// header prints. This build's identity is its OWN compile time rendered the same way
+/// (<see cref="BuildTag"/> = "gui/yyyyMMdd_HHmm"); an update is offered whenever the
+/// newest published gui release's tag DIFFERS from it, so any local build that isn't
+/// exactly the current release nags (this matches the CLI). A fallback to zip-name
+/// comparison keeps old/unparseable tags from ever leaving a build stuck.
 ///
 /// Applying an update: download the zip to %TEMP%, verify it, then hand off to a
 /// small PowerShell helper that waits for this process to exit, backs up the old
@@ -29,6 +30,9 @@ namespace HectorBravo.Nvidia.Monitor;
 public sealed class UpdateService
 {
     private const string RepoApi = "https://api.github.com/repos/HectorBravo/nvidia_app";
+
+    /// <summary>Only the gui stream's zip (a gui release could in principle carry several assets).</summary>
+    private const string ZipPrefix = "NvidiaMonitor-";
 
     private static readonly HttpClient Http = CreateHttp();
 
@@ -111,12 +115,29 @@ public sealed class UpdateService
     }
 
     /// <summary>
-    /// The ONLY update rule: the newest published gui release ships a zip whose name
-    /// differs from the zip this build was shipped in (embedded resource) → an update
-    /// is available. No timestamps, no tag-format parsing.
+    /// Identity of THIS build as a release tag ("gui/yyyyMMdd_HHmm") derived from its COMPILE
+    /// time — the same value release.ps1 stamps when this build is published, and what the CLI
+    /// prints. Always present, so even a locally-built binary with no embedded releaseinfo.txt
+    /// can compare itself against the newest published gui release.
     /// </summary>
-    private static bool IsNewerRelease(string newestZipName) =>
-        !string.Equals(newestZipName, ReleaseZipName, StringComparison.OrdinalIgnoreCase);
+    public static string BuildTag => "gui/" + BuildStamp.ToString("yyyyMMdd_HHmm");
+
+    /// <summary>
+    /// The update rule (mirrors the CLI): an update is offered whenever the newest published gui
+    /// release's tag DIFFERS from this build's compile-time <see cref="BuildTag"/> — so any build
+    /// that isn't exactly the current release nags (including a locally-rebuilt one). Falls back
+    /// to comparing zip names when the tag can't be read, so a tag-format change never leaves a
+    /// build stuck without updates.
+    /// </summary>
+    private static bool IsNewerRelease(string newestTag, string newestZipName)
+    {
+        // Preferred: compare tags directly (this build's compile tag vs the newest release tag).
+        if (!string.IsNullOrEmpty(newestTag))
+            return !string.Equals(newestTag.Trim(), BuildTag, StringComparison.OrdinalIgnoreCase);
+
+        // Fallback (tag missing): the newest zip name vs this build's embedded name.
+        return !string.Equals(newestZipName, ReleaseZipName, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Metadata for an available update, once found.</summary>
     public sealed record UpdateInfo(DateTime PublishedAtUtc, string DownloadUrl, string ReleaseUrl, string Tag);
@@ -174,18 +195,39 @@ public sealed class UpdateService
                 return null; // release without a zip → nothing to install
             }
 
-            var asset = assets[0];
+            // Prefer OUR asset (a gui release could in principle carry several assets); fall
+            // back to the first one defensively if none matches our zip prefix.
+            var asset = default(JsonElement);
+            var foundAsset = false;
+            foreach (var a in assets.EnumerateArray())
+            {
+                if (a.TryGetProperty("name", out var anEl)
+                    && anEl.ValueKind == JsonValueKind.String
+                    && (anEl.GetString() ?? string.Empty).StartsWith(ZipPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    asset = a;
+                    foundAsset = true;
+                    break;
+                }
+            }
+            if (!foundAsset) asset = assets[0];
+
             if (!asset.TryGetProperty("browser_download_url", out var dlEl)
                 || dlEl.ValueKind != JsonValueKind.String)
             {
                 return null;
             }
 
-            // The ONLY rule: the newest release's zip name vs this build's embedded zip name.
+            // The rule (mirrors the CLI): this build's compile-time tag vs the newest gui
+            // release's tag — DIFFERENT ⇒ offer. Falls back to zip-name comparison if the tag
+            // is missing, so a tag-format change can never leave builds stuck.
             string newestZipName = asset.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String
                 ? nameEl.GetString() ?? string.Empty
                 : string.Empty;
-            if (!IsNewerRelease(newestZipName)) return null; // we ARE the newest published build
+            string newestTag = bestEl.TryGetProperty("tag_name", out var tnEl) && tnEl.ValueKind == JsonValueKind.String
+                ? tnEl.GetString() ?? string.Empty
+                : string.Empty;
+            if (!IsNewerRelease(newestTag, newestZipName)) return null; // we ARE the current release build
 
             DateTime publishedUtc = bestPublished.Value;
 

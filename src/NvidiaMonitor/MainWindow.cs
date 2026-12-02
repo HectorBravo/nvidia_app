@@ -75,6 +75,15 @@ public class MainWindow : Window
     private bool _autoSized;
     private bool _dataReceived;
 
+    // Window placement memory (position + size, multi-monitor aware). Restored at startup when
+    // a saved placement still lands on a connected monitor (then the auto-fit + re-centre is
+    // skipped); otherwise first-run centre uses the monitor under the cursor. Saved debounced as
+    // the user moves/resizes, and once more on close.
+    private bool _placementRestored;
+    private WindowPlacement? _savedPlacement;
+    private DispatcherTimer? _savePlacementTimer;
+    private bool _suppressSave;
+
     public MainWindow()
     {
         Title = "NVIDIA GPU Monitor";
@@ -90,13 +99,39 @@ public class MainWindow : Window
         {
             // Cosmetic only — never let a missing icon break the window.
         }
-        // Default (restored) size. OnLayoutUpdated() resizes the window one time,
-        // after the first data frame, so that all charts and the visible data fit
-        // without the user having to resize it at startup (clamped to the work area).
+        // Default size, used until a saved placement takes over or (first run) the
+        // first-frame fit-to-content pass sizes the window (clamped to the work area).
         Width = 1040;
         Height = 640;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Theme.Bg;
+
+        // ── window placement memory (multi-monitor aware) ──────────────────────────────
+        // Reopen exactly where the user left it — including on a non-primary monitor —
+        // instead of being centred on the main screen every launch. If a saved placement
+        // still intersects a connected monitor, restore it (Manual) and skip the auto-fit/
+        // centre; otherwise this is a first run (or the saved spot is gone) and OnLayoutUpdated
+        // centres the auto-sized window on the monitor under the cursor.
+        _savedPlacement = WindowPlacement.Load();
+        if (_savedPlacement != null && MonitorInfo.RectOnSomeMonitor(
+                _savedPlacement.Left, _savedPlacement.Top, _savedPlacement.Width, _savedPlacement.Height))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            _suppressSave = true;
+            Left = _savedPlacement.Left;
+            Top = _savedPlacement.Top;
+            Width = _savedPlacement.Width;
+            Height = _savedPlacement.Height;
+            if (_savedPlacement.Maximized) WindowState = WindowState.Maximized;
+            _suppressSave = false;
+            _placementRestored = true;
+        }
+        else
+        {
+            // First run: WPF centres on the primary as an initial guess; OnLayoutUpdated
+            // recentres on the cursor's monitor once the first data frame sizes the window.
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
         LayoutUpdated += OnLayoutUpdated;
 
         var title = new TextBlock
@@ -197,6 +232,11 @@ public class MainWindow : Window
 
         Loaded += OnLoaded;
         Closed += OnClosed;
+
+        // Persist placement whenever the user moves or resizes us (debounced) — so even a
+        // hard stop (e.g. a Restart Manager restart) keeps the last spot — plus on close.
+        LocationChanged += (_, __) => ScheduleSavePlacement();
+        SizeChanged += (_, __) => ScheduleSavePlacement();
     }
     // ── lifecycle ──────────────────────────────────────────────
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -244,6 +284,9 @@ public class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        // Capture the final placement before tearing anything down.
+        SavePlacementNow();
+
         // Mark first so any in-flight background refresh bails before touching UI.
         _closing = true;
         DisposeCore();
@@ -1046,6 +1089,9 @@ public class MainWindow : Window
         if (!_dataReceived) return;
         _autoSized = true;
 
+        // A saved placement was restored: keep the user's size + spot; don't auto-fit or re-centre.
+        if (_placementRestored) return;
+
         var work = SystemParameters.WorkArea;
 
         // Size from the charts stack only (the Overview grid is no longer shown).
@@ -1078,10 +1124,20 @@ public class MainWindow : Window
         Width = w;
         Height = h;
 
-        // The window opened at its default size; re-centre it in the work area
-        // at the new size so it stays where the user expects.
-        Left = work.Left + Math.Max(0, (work.Width - w) / 2);
-        Top = work.Top + Math.Max(0, (work.Height - h) / 2);
+        // First run: centre on the monitor under the cursor (not always the primary), so a
+        // multi-monitor setup doesn't always land on the main screen; falls back to primary.
+        if (!MonitorInfo.TryGetCursorWorkAreaDips(out double cl, out double ct, out double cw, out double chh))
+        {
+            cl = work.Left; ct = work.Top; cw = work.Width; chh = work.Height;
+        }
+        double left = cl + Math.Max(0, (cw - w) / 2);
+        double top = ct + Math.Max(0, (chh - h) / 2);
+        left = Math.Max(cl, Math.Min(left, cl + cw - w)); // clamp fully onto the monitor
+        top = Math.Max(ct, Math.Min(top, ct + chh - h));
+        _suppressSave = true;
+        Left = left;
+        Top = top;
+        _suppressSave = false;
 
         static void MeasureFit(FrameworkElement el, ref double w, ref double h)
         {
@@ -1091,6 +1147,49 @@ public class MainWindow : Window
                 w = Math.Max(w, el.DesiredSize.Width);
                 h = Math.Max(h, el.DesiredSize.Height);
             }
+        }
+    }
+
+    // ── window placement (persist + multi-monitor) ─────────────────
+    /// <summary>Debounced save triggered by LocationChanged / SizeChanged.</summary>
+    private void ScheduleSavePlacement()
+    {
+        if (_suppressSave || _closing || _disposed) return;
+        _savePlacementTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        _savePlacementTimer.Stop();
+        _savePlacementTimer.Tick -= OnSavePlacementTick;
+        _savePlacementTimer.Tick += OnSavePlacementTick;
+        _savePlacementTimer.Start();
+    }
+
+    private void OnSavePlacementTick(object? sender, EventArgs e)
+    {
+        _savePlacementTimer?.Stop();
+        SavePlacementNow();
+    }
+
+    /// <summary>Writes the window's current bounds (RestoreBounds when maximised) to disk.</summary>
+    private void SavePlacementNow()
+    {
+        try
+        {
+            if (_disposed) return;
+            var rb = WindowState == WindowState.Normal
+                ? new System.Windows.Rect(Left, Top, Width, Height)
+                : new System.Windows.Rect(RestoreBounds.Left, RestoreBounds.Top, RestoreBounds.Width, RestoreBounds.Height);
+            if (rb.Width <= 0 || rb.Height <= 0) return;
+            new WindowPlacement
+            {
+                Left = rb.Left,
+                Top = rb.Top,
+                Width = rb.Width,
+                Height = rb.Height,
+                Maximized = WindowState == WindowState.Maximized,
+            }.Save();
+        }
+        catch
+        {
+            // best effort — placement memory must never affect the app.
         }
     }
 }
