@@ -4,6 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
+| 02-12-2026 05:57:54 | [T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)](#task-t53-register-the-nvidiamonitor-gui-with-the-windows-restart-manager-auto-relaunch-after-reboot) | <span style="background-color:#0969da;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">feat</span> | 3/5 | 5m | none |
 | 02-12-2026 03:04:14 | [T51: Committed-memory chart+column, VRAM % column, System RAM rename, pressure coloring](#task-t51-committed-memory-chartcolumn-vram--column-system-ram-rename-pressure-coloring) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 10/10 | 25m | none |
 | 02-12-2026 03:29:29 | [T52: Remove Overview tab (charts = main content) + fix CLI color-width alignment + true default white](#task-t52-remove-overview-tab-charts--main-content--fix-cli-color-width-alignment--true-default-white) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 15/15 | 150m | none |
 | 23-11-2026 13:05:27 | [T49: CLI — Mem Clock column was one char too wide (drop the extra padding space)](#task-t49-cli--mem-clock-column-was-one-char-too-wide-drop-the-extra-padding-space) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 3m | none |
@@ -42,6 +43,61 @@
 > 31 completed task(s) - [View completed tasks](#completed-tasks)
 
 ---
+---
+
+## Task T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)
+
+- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">in_progress</span>
+- **Type**: <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">feat</span>
+- **Created**: 02-12-2026 05:57:54
+- **Last Updated**: 02-12-2026 05:57:54
+- **Time Spent**: 5m
+- **Branch**: [`feat/ai-register-application-restart`](https://github.com/HectorBravo/nvidia_app/tree/feat/ai-register-application-restart)
+- **Commit(s)**: pending
+- **Blockers**: none
+- **Findings & Notes**:
+  - Windows treats a process as "resumable / auto-reloads after reboot" **only** if the app opts in via `kernel32!RegisterApplicationRestart` (Restart Manager). It is not inferred from the executable.
+  - Added a best-effort P/Invoke call on the **GUI launch path only** in `App.cs` `Main` — never on the headless `--print` path and never when the single-instance guard refuses a second launch, so only the one live dashboard instance registers.
+  - Flags chosen: `RESTART_NO_LOGOFF | RESTART_NO_HIBERNATE` → comes back on reboot/shutdown/Windows-Update restart; a quiet sign-out or hibernate does **not** relaunch it; crash/hang recovery restarts still allowed.
+  - Passed a `NULL` command line → Windows relaunches with a trailing `/Restart`; the GUI path ignores it and opens a normal window. Wrapped in `try/catch` so registration can never break startup (it fails, e.g. `E_UNEXPECTED`, if already registered or the session is ending).
+  - **Build:** `dotnet build nvidia_app.sln -c Release` → **0 warnings, 0 errors**, all 4 projects incl. `NvidiaMonitor.dll`.
+  - **Runtime / actual-reboot verification:** **PASSED** (02-12-2026) — republished to `bin\` (verified the DLL references `RegisterApplicationRestart`), rebooted, and Windows auto-relaunched the dashboard. User-confirmed.
+
+### User Confirmations
+
+**Pending (awaiting user response):**
+
+None yet.
+
+**Confirmed (user provided):**
+
+- (02-12-2026 05:57:54) "How should I proceed with the RegisterApplicationRestart change?" → "Just implement + build here, no branch/push (I'll review before committing)"
+- (02-12-2026 06:09:53) "Reboot test — did the auto-relaunch work?" → "It worked. commit in a new ai branch and merge to master but don't do a github release yet, I have other changes pending"
+
+### Subtasks / Plan
+
+- [x] Subtask 1 — Read entry point (`App.cs`), confirm GUI vs headless vs second-instance paths.
+- [x] Subtask 2 — Add `RestartFlags` enum + `RegisterApplicationRestart` P/Invoke + `RegisterForRestartManager()` helper; call on the GUI path only.
+- [x] Subtask 3 — `dotnet build -c Release` → 0/0.
+- [x] Subtask 4 — Runtime verification — user republished to `bin\`, rebooted, Windows auto-relaunched the dashboard (PASSED, user-confirmed).
+- [ ] Subtask 5 — On commit: refresh `ai/PROJECT_DESCRIPTION.md` via project-indexer (currently **stale**: `git_head 1b4abfc` vs HEAD `825b6d9`), then dedicated `docs(ai):` + code commits (user to commit).
+
+### Full Context Notes for AI Agents
+
+> Self-contained recovery notes.
+
+- **Repo:** `D:/Repos/nvidia_app` (remote `https://github.com/HectorBravo/nvidia_app.git`, branch `main`). This is a C#/.NET 8 solution; GUI = `src/NvidiaMonitor` (WinExe, `net8.0-windows`, `UseWPF`, code-only WPF, no XAML). `search_codebase` is pinned to `V:/Repos/scripts` and cannot see this repo — use `read_files` / `editor` / `Select-String`.
+- **Entry point:** `src/NvidiaMonitor/App.cs` → `public static void Main(string[] args)` `[System.STAThread]`. Order: `--print` → `RunHeadless()` + `Environment.Exit`; else `AnotherInstanceRunning()` guard (refuses 2nd GUI via `%TEMP%\NvidiaMonitor.lock` mtime <6s) → prints refusal + `return`; else `new App{...}.Run(new MainWindow())`.
+- **Change made (uncommitted, 3 edits to `App.cs`):**
+  1. Added `using System.Runtime.InteropServices;`.
+  2. Inserted `RegisterForRestartManager();` immediately before `var app = new App { ... }` (i.e. only the live-GUI path).
+  3. Added at the end of the `App` class: `[Flags] private enum RestartFlags` (NoCrash 0x1, NoReboot 0x2, NoHibernate 0x4, NoShutdown 0x8, NoLogoff 0x10, NoHang 0x40); `[DllImport("kernel32.dll", CharSet=CharSet.Unicode)] private static extern int RegisterApplicationRestart(string? pwzCommandLine, RestartFlags dwFlags);` (HRESULT return, `PreserveSig` default true → no throw); and `private static void RegisterForRestartManager()` calling it with `(null, NoLogoff | NoHibernate)` inside `try/catch{}`.
+- **Why GUI-only:** the Restart Manager restarts the *live registered* process at the next sign-in after a controlled restart. Registering the headless or refused-duplicate process would be wrong/noisy.
+- **Verification status:** compiled clean. Not launched (would surface a window). A real cross-reboot test needs an actual reboot; can't be simulated here.
+- **If asked to verify GUI:** launch `bin\NvidiaMonitor\NvidiaMonitor.exe` (must `dotnet publish` first) — but first check `%TEMP%\NvidiaMonitor.lock` isn't fresh (a live instance would make the new launch refuse + exit 0), and kill only the PID you started.
+- **Commit flow if user approves:** dedicated `docs(ai): [ai] update task log before push` for this file only, then `feat(nvidia_monitor): [ai] register GUI with Windows Restart Manager for post-reboot auto-relaunch` — but ONLY on an AI branch per repo git rules; user explicitly declined branch/push this pass, so leave uncommitted.
+- **AGENTS.md freshness rule:** `ai/PROJECT_DESCRIPTION.md` is stale (`git_head 1b4abfc`); regenerate with the project-indexer skill before/at commit.
+
 ---
 
 ## Task T52: Remove Overview tab (charts = main content) + fix CLI color-width alignment + true default white
