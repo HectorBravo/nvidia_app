@@ -4,7 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
-| 03-12-2026 02:25:36 | [T56: CLI --update shows and overwrites its own install folder](#task-t56-cli---update-shows-and-overwrites-its-own-install-folder) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 2/4 | 20m | none |
+| 03-12-2026 02:25:36 | [T56: CLI --update shows and overwrites its own install folder](#task-t56-cli---update-shows-and-overwrites-its-own-install-folder) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 25m | none |
 | 03-12-2026 01:04:06 | [T55: CLI — repaint the whole --watch feed on console resize](#task-t55-cli--repaint-the-whole--watch-feed-on-console-resize) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 15m | none |
 | 02-12-2026 06:53:24 | [T54: GUI window-placement memory (multi-monitor) + GUI update tag-compare fix + independent gui/cli GitHub release channels](#task-t54-gui-window-placement-memory-multi-monitor--gui-update-tag-compare-fix--independent-juicli-github-release-channels) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">feat</span> | 8/8 | 40m | none |
 | 02-12-2026 05:57:54 | [T53: Register the NvidiaMonitor GUI with the Windows Restart Manager (auto-relaunch after reboot)](#task-t53-register-the-nvidiamonitor-gui-with-the-windows-restart-manager-auto-relaunch-after-reboot) | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#22863a;color:#fff;padding:2px 8;border-radius:12px;font-size:12px;">feat</span> | 5/6 | 15m | none |
@@ -50,13 +50,13 @@
 
 ## Task T56: CLI --update shows and overwrites its own install folder
 
-- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Status**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span>
 - **Type**: <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
 - **Created**: 03-12-2026 02:25:36
-- **Last Updated**: 03-12-2026 02:25:36
-- **Time Spent**: 20m
-- **Branch**: `fix/ai-cli-update-show-install-dir`
-- **Commit(s)**: pending
+- **Last Updated**: 03-12-2026 02:26:52
+- **Time Spent**: 25m
+- **Branch**: `fix/ai-cli-update-show-install-dir` (merged into main e1ebb99, then deleted)
+- **Commit(s)**: [0b9c22e](https://github.com/HectorBravo/nvidia_app/commit/0b9c22e) (docs), [363b0fa](https://github.com/HectorBravo/nvidia_app/commit/363b0fa) (fix), merge [e1ebb99](https://github.com/HectorBravo/nvidia_app/commit/e1ebb99); release `cli/20261203_0226`
 - **Blockers**: none
 - **Findings & Notes**:
   - Request: `--update` must overwrite the folder the exe resides in, and show where it is.
@@ -67,8 +67,8 @@
 ### Subtasks / Plan
 - [x] Subtask 1 — `UpdateService.InstallDirectory` single source; helper `appDir` uses it
 - [x] Subtask 2 — `--update` prints install folder (start + apply path)
-- [ ] Subtask 3 — merge to main + `cli/` release (Rule-6 description) + push
-- [ ] Subtask 4 — final task-log update + delete AI branch
+- [x] Subtask 3 — merged to main (e1ebb99) + pushed; cli release cli/20261203_0226 (Rule-6 description)
+- [x] Subtask 4 — final task-log update + delete AI branch
 
 ### Full Context Notes for AI Agents
 > Repo HectorBravo/nvidia_app (`main` @ 7374198). Windows, .NET 8, non-admin. `bin/` git-ignored.
