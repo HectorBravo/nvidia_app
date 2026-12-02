@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using HectorBravo.Nvidia.Contracts;
 
@@ -35,6 +36,13 @@ public partial class App : Application
                 "[NvidiaMonitor] Another NvidiaMonitor instance is already running - only one may run at a time.");
             return;
         }
+
+        // Register this live GUI process with the Windows Restart Manager so it is
+        // automatically relaunched after a reboot / Windows Update restart (and an
+        // unexpected crash), subject to the user's "restartable apps" sign-in option.
+        // Only the real dashboard does this — never headless (--print) or a refused
+        // second instance — and it is best-effort (see RegisterForRestartManager).
+        RegisterForRestartManager();
 
         var app = new App { ShutdownMode = ShutdownMode.OnMainWindowClose };
         app.Run(new MainWindow());
@@ -188,4 +196,54 @@ public partial class App : Application
 
     private static readonly string LockPath =
         Path.Combine(TEMP, "NvidiaMonitor.lock");
+
+    /// <summary>
+    /// Flags for <see cref="RegisterApplicationRestart"/> (the RESTART_NO_* set from
+    /// winuser.h). Values chosen so the dashboard comes back on a real
+    /// reboot/shutdown/Windows-Update restart, but a quiet sign-out or hibernate does
+    /// NOT relaunch it, and an unexpected crash/hang is still restarted.
+    /// </summary>
+    [Flags]
+    private enum RestartFlags
+    {
+        None = 0x00000000,
+        NoCrash = 0x00000001,
+        NoReboot = 0x00000002,
+        NoHibernate = 0x00000004,
+        NoShutdown = 0x00000008,
+        NoLogoff = 0x00000010,
+        NoHang = 0x00000040,
+    }
+
+    /// <summary>
+    /// kernel32!RegisterApplicationRestart — opts the calling process into the Windows
+    /// Restart Manager's application-restart feature. Returns an HRESULT (S_OK = 0).
+    /// </summary>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegisterApplicationRestart(string? pwzCommandLine, RestartFlags dwFlags);
+
+    /// <summary>
+    /// Registers the live GUI process with the Windows Restart Manager so it is
+    /// relaunched after a reboot / Windows Update restart, provided the user has the
+    /// "Automatically save my restartable apps and restart them when I sign back in"
+    /// sign-in option enabled. A NULL command line makes Windows relaunch us with a
+    /// trailing "/Restart" argument (the GUI path in <see cref="Main"/> simply opens a
+    /// normal window for it). Best-effort: every failure (already registered, the
+    /// session is shutting down, or an unsupported launch context) is swallowed — restart
+    /// registration is an enhancement and must never affect startup.
+    /// </summary>
+    private static void RegisterForRestartManager()
+    {
+        try
+        {
+            // Allow reboot/shutdown/update restarts; suppress relaunch on sign-out and
+            // hibernate (and let crash/hang recovery restarts through).
+            const RestartFlags flags = RestartFlags.NoLogoff | RestartFlags.NoHibernate;
+            RegisterApplicationRestart(null, flags);
+        }
+        catch
+        {
+            // Best effort — never let Restart Manager registration break the app.
+        }
+    }
 }
