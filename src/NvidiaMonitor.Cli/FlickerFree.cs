@@ -234,6 +234,9 @@ public static class FlickerFree
     {
         _cellStarted = false;
         _cellPrev = Array.Empty<string>();
+        // Drop any residual colour so the terminal returns to its regular default foreground,
+        // then restore the visible cursor.
+        try { Console.Write(Esc + "[0m"); } catch { }
         try { Console.Write(ShowCursor); } catch { }
     }
 }

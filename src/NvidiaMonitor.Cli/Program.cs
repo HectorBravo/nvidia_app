@@ -82,6 +82,13 @@ if (!print && !probe && !update || unknown.Count > 0)
     return 2;
 }
 
+// Force the very first character onto the console's regular default foreground. A terminal
+// can be left in a tinted state by whatever ran before us (or by our own trailing colour on
+// exit), which would otherwise make the program's opening line start in that colour. Reset
+// both the .NET buffer attributes and the VT SGR state so output always begins "white".
+try { Console.ResetColor(); } catch (Exception) { }
+try { Console.Out.Write("\u001b[0m"); } catch (Exception) { }
+
 // Blue console text, restored afterwards — used only for the update notice.
 static void WriteBlueLine(string message)
 {
@@ -173,6 +180,10 @@ if (interval is null)
 
     var info = await CheckOrDefaultAsync(checkTask);
     if (info is not null) PrintNotice(info);
+
+    // The table's last cell may be coloured; drop any residual SGR so the shell prompt that
+    // follows prints in the regular default foreground, not a leftover pressure colour.
+    try { Console.Out.Write("\u001b[0m"); } catch (Exception) { }
 
     await svc.ShutdownAsync();
 
