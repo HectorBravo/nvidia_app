@@ -4,6 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
+| 10-12-2026 03:40:00 | [T58: Chart — FIXED minute ruler (static 1m/2m/… lines anchored to the right edge; graph scrolls beneath)](#task-t58-chart--fixed-minute-ruler-static-1m2m-lines-anchored-to-the-right-edge-graph-scrolls-beneath) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 3/7 | 15m | none |
 | 03-12-2026 02:45:00 | [T57: release.ps1 — mark every new release (gui or cli) as GitHub "Latest"](#task-t57-releaseps1--mark-every-new-release-gui-or-cli-as-github-latest) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#57606a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">chore</span> | 4/4 | 12m | none |
 | 03-12-2026 02:25:36 | [T56: CLI --update shows and overwrites its own install folder](#task-t56-cli---update-shows-and-overwrites-its-own-install-folder) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 25m | none |
 | 03-12-2026 01:04:06 | [T55: CLI — repaint the whole --watch feed on console resize](#task-t55-cli--repaint-the-whole--watch-feed-on-console-resize) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 15m | none |
@@ -48,6 +49,44 @@
 
 ---
 ---
+
+## Task T58: Chart — FIXED minute ruler (static 1m/2m/… lines anchored to the right edge; graph scrolls beneath)
+
+- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Type**: <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
+- **Created**: 10-12-2026 03:40:00
+- **Last Updated**: 10-12-2026 03:51:29
+- **Time Spent**: 15m
+- **Branch**: `feat/ai-chart-minute-ruler`
+- **Commit(s)**: pending
+- **Blockers**: none
+- **Findings & Notes**:
+  - Two-part request: (1) apply the gadgets repo's "reopen if it was open" persistence to the GUI → **investigated: already present** (T53 `RegisterForRestartManager()` in `App.cs`, same `RegisterApplicationRestart` kernel32 API + `NoLogoff|NoHibernate` flags as gadgets' `ApplicationRestart.cs`). No change needed; user had already reboot-test-confirmed it.
+  - (2) The per-minute vertical gridlines were drawn on the **scrolling canvas**, so they drifted with the data (0m left → 11m right, moving every tick). A previous left-anchor attempt flipped the chart to left-to-right and was **fully reverted** (`git checkout`) before this task.
+  - User's clarified spec: draw ALL minute lines up front, anchored to the **right edge** (newest-data side), labeled reading **right-to-left: 1, 2, 3, …**; lines **never move** — only the plotted graph scrolls beneath. Goal: instantly readable "how long is the data plotted".
+  - Implementation (`src/NvidiaMonitor/ChartController.cs`, +77/−56): removed the data-anchored gridlines + the "0m" start marker; added a NON-scrolling overlay Canvas `_minuteRuler` (added to `_body` last → topmost z-order; `IsHitTestVisible=false` so mouse/scroll fall through) and `DrawMinuteRuler(px, viewport)` drawing at `x = viewport − m·60·px`, labeled `1m, 2m, …` up to the whole minutes fitting the window (10 at default zoom). Ruler drawn BEFORE the early-outs so it shows from the first frame.
+  - Runtime verified: build 0W/0E; launched the GUI (PID 21944, stopped after), captured via `PrintWindow`, screenshot shows static right-to-left labels and the data front starting around the 2m mark ~2 min after launch. Republished `bin/NvidiaMonitor` (stamp 03:44).
+
+### Subtasks / Plan
+- [x] Subtask 1 — Investigate gadget restart persistence vs GUI → already present (T53); no change
+- [x] Subtask 2 — Replace drifting data-anchored minute gridlines with static `_minuteRuler` overlay (right-anchored, 1m/2m/… reading right-to-left)
+- [x] Subtask 3 — Build clean + runtime screenshot verification
+- [ ] Subtask 4 — Ceremony: AI branch, log-first commit, `fix(monitor)` commit, push `-u`
+- [ ] Subtask 5 — Merge to `main` + push
+- [ ] Subtask 6 — Publish new `gui/` release (Rule 6 notes)
+- [ ] Subtask 7 — Final log commit + delete AI branch
+
+### Full Context Notes for AI Agents
+> Repo HectorBravo/nvidia_app (`main` @ c8f91ae at task start). Windows, PowerShell, .NET 8, non-admin.
+>
+> The entire code change is in `src/NvidiaMonitor/ChartController.cs`: field `_minuteRuler` (~line 216), z-order add in the body (~line 329), ruler draw call before early-outs (~line 543-547), old gridline/"0m" code removed (~line 557-608), `DrawMinuteRuler` method (~line 633+). Chart scrolls right-to-left: newest data pinned at the right edge; each minute = 60 s × `px` (pixels-per-second scale from zoom).
+>
+> Release flow: ONLY the GUI closure changed → `release.ps1 --merge c8f91ae <main-head>` publishes a single `gui/<stamp>` release (cli skipped by the repo rule). Post-merge: rewrite release notes to Rule 6 format (## NvidiaMonitor changes / ### 🐛 Fixes bullets with hashes + compile-date footer), then final `docs(ai):` log commit on main, then delete the AI branch local+remote (user's established pattern; skip FF-repush).
+>
+> Known cosmetic: local build shows "New version available: gui/20261202_0657" banner until a new gui release is published (T54 tag-compare rule working as designed).
+
+---
+
 
 ## Task T57: release.ps1 — mark every new release (gui or cli) as GitHub "Latest"
 
