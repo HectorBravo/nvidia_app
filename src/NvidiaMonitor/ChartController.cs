@@ -54,7 +54,12 @@ namespace HectorBravo.Nvidia.Monitor;
 /// full time history. Once enough time has elapsed the canvas is wider than the
 /// viewport, so the inner scrollbar moves across time. A <see cref="ChartController"/>
 /// owns the shared timeline / zoom / scroll / crosshair state and keeps every chart in
-/// this group in lock-step, so the red crosshair and the per-minute gridlines line up.
+/// this group in lock-step, so the red crosshair and the fixed minute ruler line up.
+///
+/// A fixed minute ruler (1m, 2m, 3m … measured from the RIGHT edge, the newest-data
+/// side) is drawn on a NON-scrolling overlay (_minuteRuler): the lines never move with
+/// the data — the plotted graph scrolls beneath them, so the user can read at a glance
+/// how much time is plotted (data front crossing the 5m line = 5 minutes of history).
 ///
 /// The X-axis is anchored at t = 0 (start). While less than the window width has elapsed
 /// the data plots from the left edge and the canvas is narrow; once history exceeds the
@@ -86,8 +91,8 @@ public class MetricChart : Border
     // The System RAM chart is not tied to any GPU, so it uses a fixed light blue for its
     // line and legend/crosshair swatch (its series key is the negative "system" pseudo-id).
     public static readonly Brush SysRamBlue = Frozen("#58a6ff");
-    // Per-minute gridlines AND the t = 0 "start" marker share one light blue and the same
-    // format (per user spec: minute 0 looks exactly like every other minute line).
+    // The fixed minute-ruler lines AND their labels share one light blue and the same
+    // format (1m, 2m, 3m … measured from the viewport's right edge, newest-data side).
     private static readonly Brush MinuteBlue = Frozen("#7f9bd1");
     private static readonly Brush MinuteLabel = Frozen("#7f9bd1");
 
@@ -201,6 +206,19 @@ public class MetricChart : Border
         Height = PlotH,
     };
 
+    // Fixed minute ruler: a NON-scrolling overlay sitting on top of the plot viewport
+    // (same grid cell as _plotScroll, added after it so it renders above). The
+    // per-minute lines live HERE, not on _canvas, so they never move with the data —
+    // they are anchored to the viewport's right edge (the newest-data edge) and the
+    // plotted graph scrolls beneath them. IsHitTestVisible=false keeps the crosshair
+    // hover on the canvas underneath working, and ClipToBounds stops labels/lines
+    // spilling into the right-hand Y-axis column.
+    private readonly Canvas _minuteRuler = new()
+    {
+        IsHitTestVisible = false,
+        ClipToBounds = true,
+    };
+
     // Persistent red dotted crosshair (moved on hover rather than rebuilt).
     private readonly Line _crossLine = new()
     {
@@ -305,6 +323,11 @@ public class MetricChart : Border
 
         _body.Children.Add(_plotScroll);
         _body.Children.Add(_axisScroll);
+        // Minute-ruler overlay: added LAST so it renders on top of the plot (Grid z-order
+        // = child insertion order). Same cell as the plot, stretches with the viewport,
+        // never scrolls; IsHitTestVisible=false lets mouse/scroll events fall through.
+        _body.Children.Add(_minuteRuler);
+        Grid.SetColumn(_minuteRuler, 0);
         Grid.SetRow(_body, 1);
 
         _inner.Children.Add(header);
@@ -477,7 +500,7 @@ public class MetricChart : Border
     private double LogFloor(double ceiling)
         => _logFloor > 0 ? Math.Min(_logFloor, ceiling) : ceiling * 0.01;
 
-    /// <summary>Re-renders the full canvas (per-minute gridlines + all series + crosshair),
+    /// <summary>Re-renders the full canvas (fixed minute ruler + all series + crosshair),
     /// or — while collapsed — refreshes only the header readouts and draws nothing.</summary>
     public void Redraw()
     {
@@ -517,6 +540,12 @@ public class MetricChart : Border
             if (_canvas.Children[i] != _crossLine) _canvas.Children.RemoveAt(i);
         }
 
+        // ── FIXED minute ruler (drawn on the non-scrolling _minuteRuler overlay) ──
+        // Drawn BEFORE the early-outs below so the ruler is visible from the very
+        // first frame, even before two samples exist: its whole point is to show how
+        // much time is plotted, so it must not depend on data presence.
+        DrawMinuteRuler(px, viewport);
+
         if (_tl.Length < 2)
         {
             UpdateCrosshair();
@@ -525,58 +554,10 @@ public class MetricChart : Border
 
         // (the Y-axis ceiling `max` is hoisted to the top of Redraw so the collapsed
         // path can still report it.)
-        // t = 0 "start" marker: drawn in EXACTLY the same format as the other per-minute
-        // gridlines (same light blue, same thickness, same "0m" label style), so minute 0
-        // reads as the first of the minute lines — only its position marks the timeline's
-        // origin (per user spec).
-        double x0 = _rightShift; // left edge of the data region (t = 0)
-        _canvas.Children.Add(new Line
-        {
-            X1 = x0, Y1 = 0, X2 = x0, Y2 = PlotH,
-            Stroke = MinuteBlue,
-            StrokeThickness = 1,
-            IsHitTestVisible = false,
-        });
-        var lbl0 = new TextBlock
-        {
-            Text = "0m",
-            Foreground = MinuteLabel,
-            FontFamily = Theme.Mono,
-            FontSize = 11,
-            IsHitTestVisible = false,
-        };
-        Canvas.SetLeft(lbl0, x0 + 3);
-        Canvas.SetTop(lbl0, PlotH + 2);
-        _canvas.Children.Add(lbl0);
-
-        // ── per-minute dark-blue gridlines for the full timeline ──
-        // Draw every minute mark from 1 to the end of the timeline. The ScrollViewer
-        // clips the canvas to the viewport, so off-screen gridlines cost nothing at
-        // render time. Drawing them all at once lets OnDataTick skip the second
-        // full Redraw() (previously needed to refresh gridlines after the scroll pin).
-        int lastMin = _tl.Length > 0 ? (int)(_tl[^1] / 60.0) : 0;
-        for (int m = 1; m <= lastMin; m++)
-        {
-            double x = m * 60.0 * px + off;
-            _canvas.Children.Add(new Line
-            {
-                X1 = x, Y1 = 0, X2 = x, Y2 = PlotH,
-                Stroke = MinuteBlue,
-                StrokeThickness = 1,
-                IsHitTestVisible = false,
-            });
-            var lbl = new TextBlock
-            {
-                Text = $"{m}m",
-                Foreground = MinuteLabel,
-                FontFamily = Theme.Mono,
-                FontSize = 11,
-                IsHitTestVisible = false,
-            };
-            Canvas.SetLeft(lbl, x + 3);
-            Canvas.SetTop(lbl, PlotH + 2);
-            _canvas.Children.Add(lbl);
-        }
+        // The t = 0 "start" marker and the old data-anchored per-minute gridlines were
+        // REMOVED: they scrolled with the data and read as "0m on the left, 11m on the
+        // right", which confused the timeline. The fixed ruler (DrawMinuteRuler) now
+        // owns all minute marks — static, anchored to the right (newest-data) edge.
 
         // Horizontal gridlines with value labels — only drawn on log-scale charts
         // (e.g. PCIe Bandwidth) where the linear charts previously had none.
@@ -647,6 +628,46 @@ public class MetricChart : Border
         _maxText.Text = $"max {max:0}";
         UpdateLegend();
         UpdateCrosshair();
+    }
+
+    // Draws the FIXED minute ruler on the non-scrolling _minuteRuler overlay: static
+    // vertical lines + "Nm" labels anchored to the viewport's RIGHT edge (the
+    // newest-data side while following), reading 1m, 2m, 3m … right-to-left. The lines
+    // NEVER move — only the plotted graph scrolls beneath them — so the elapsed time is
+    // readable at a glance: the data front crossing the 5m line = 5 minutes of history
+    // plotted. Count = the whole minutes that fit the viewport (px is derived so exactly
+    // WindowMinutes fill the width), each line at x = viewport - m*60*px.
+    private void DrawMinuteRuler(double px, double viewport)
+    {
+        for (int i = _minuteRuler.Children.Count - 1; i >= 0; i--)
+            _minuteRuler.Children.RemoveAt(i);
+
+        if (px <= 0 || viewport <= 0) return;
+
+        int lastMin = (int)Math.Floor(_ctl != null ? _ctl.WindowMinutes : 10);
+        for (int m = 1; m <= lastMin; m++)
+        {
+            double x = viewport - m * 60.0 * px;
+            if (x < -0.5) break; // past the left edge — no further line fits
+            _minuteRuler.Children.Add(new Line
+            {
+                X1 = x, Y1 = 0, X2 = x, Y2 = PlotH,
+                Stroke = MinuteBlue,
+                StrokeThickness = 1,
+                IsHitTestVisible = false,
+            });
+            var lbl = new TextBlock
+            {
+                Text = $"{m}m",
+                Foreground = MinuteLabel,
+                FontFamily = Theme.Mono,
+                FontSize = 11,
+                IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(lbl, x + 3);
+            Canvas.SetTop(lbl, PlotH + 2);
+            _minuteRuler.Children.Add(lbl);
+        }
     }
 
     // Draws the fixed right-hand Y-axis value labels + tick marks on _axisCanvas, aligned with
