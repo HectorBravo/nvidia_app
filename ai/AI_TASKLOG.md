@@ -4,7 +4,7 @@
 
 | Created | Task | Status | Type | Subtasks | Time Spent | Blockers |
 |---------|------|--------|------|----------|------------|----------|
-| 10-12-2026 03:40:00 | [T58: Chart — FIXED minute ruler (static 1m/2m/… lines anchored to the right edge; graph scrolls beneath)](#task-t58-chart--fixed-minute-ruler-static-1m2m-lines-anchored-to-the-right-edge-graph-scrolls-beneath) | <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 3/7 | 15m | none |
+| 10-12-2026 03:40:00 | [T58: Chart — FIXED minute ruler (static 1m/2m/… lines anchored to the right edge; graph scrolls beneath)](#task-t58-chart--fixed-minute-ruler-static-1m2m-lines-anchored-to-the-right-edge-graph-scrolls-beneath) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 7/7 | 15m | none |
 | 03-12-2026 02:45:00 | [T57: release.ps1 — mark every new release (gui or cli) as GitHub "Latest"](#task-t57-releaseps1--mark-every-new-release-gui-or-cli-as-github-latest) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#57606a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">chore</span> | 4/4 | 12m | none |
 | 03-12-2026 02:25:36 | [T56: CLI --update shows and overwrites its own install folder](#task-t56-cli---update-shows-and-overwrites-its-own-install-folder) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 4/4 | 25m | none |
 | 03-12-2026 01:04:06 | [T55: CLI — repaint the whole --watch feed on console resize](#task-t55-cli--repaint-the-whole--watch-feed-on-console-resize) | <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span> | <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span> | 5/5 | 15m | none |
@@ -52,13 +52,13 @@
 
 ## Task T58: Chart — FIXED minute ruler (static 1m/2m/… lines anchored to the right edge; graph scrolls beneath)
 
-- **Status**: <span style="background-color:#0969da;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">in_progress</span>
+- **Status**: <span style="background-color:#22863a;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">done</span>
 - **Type**: <span style="background-color:#9e6a03;color:#fff;padding:2px 8px;border-radius:12px;font-size:12px;">fix</span>
 - **Created**: 10-12-2026 03:40:00
-- **Last Updated**: 10-12-2026 03:51:29
+- **Last Updated**: 10-12-2026 03:53:11
 - **Time Spent**: 15m
-- **Branch**: `feat/ai-chart-minute-ruler`
-- **Commit(s)**: pending
+- **Branch**: `feat/ai-chart-minute-ruler` (merged into main, then deleted)
+- **Commit(s)**: [124d4c1](https://github.com/HectorBravo/nvidia_app/commit/124d4c10a2fb496bea3859efff64b57de7da43be) (docs), [a40f0e7](https://github.com/HectorBravo/nvidia_app/commit/a40f0e76a56493f9601b1e00a46965956c180add) (fix), merge [c0f8646](https://github.com/HectorBravo/nvidia_app/commit/c0f86460a69f5127627790da828ccd517f6a5ea2)
 - **Blockers**: none
 - **Findings & Notes**:
   - Two-part request: (1) apply the gadgets repo's "reopen if it was open" persistence to the GUI → **investigated: already present** (T53 `RegisterForRestartManager()` in `App.cs`, same `RegisterApplicationRestart` kernel32 API + `NoLogoff|NoHibernate` flags as gadgets' `ApplicationRestart.cs`). No change needed; user had already reboot-test-confirmed it.
@@ -71,10 +71,10 @@
 - [x] Subtask 1 — Investigate gadget restart persistence vs GUI → already present (T53); no change
 - [x] Subtask 2 — Replace drifting data-anchored minute gridlines with static `_minuteRuler` overlay (right-anchored, 1m/2m/… reading right-to-left)
 - [x] Subtask 3 — Build clean + runtime screenshot verification
-- [ ] Subtask 4 — Ceremony: AI branch, log-first commit, `fix(monitor)` commit, push `-u`
-- [ ] Subtask 5 — Merge to `main` + push
-- [ ] Subtask 6 — Publish new `gui/` release (Rule 6 notes)
-- [ ] Subtask 7 — Final log commit + delete AI branch
+- [x] Subtask 4 — Ceremony: AI branch, log-first commit, `fix(monitor)` commit, push `-u`
+- [x] Subtask 5 — Merge to `main` + push
+- [x] Subtask 6 — Publish new `gui/` release (Rule 6 notes) — **`gui/20261210_0352`**, now the GitHub "Latest" (T57 rule); notes rewritten to Rule 6 format post-publish. Note: user's own running instance (PID 19996, started 03:50 from bin\) blocked the publish; user approved stopping it.
+- [x] Subtask 7 — Final log commit + delete AI branch
 
 ### Full Context Notes for AI Agents
 > Repo HectorBravo/nvidia_app (`main` @ c8f91ae at task start). Windows, PowerShell, .NET 8, non-admin.
